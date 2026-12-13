@@ -23,6 +23,7 @@ from .execution_adapters.comfy_mcp import (
 )
 from .execution_adapters.external import ExternalExecutionAdapter
 from .execution_adapters.h3_api import H3ApiExecutionAdapter, H3ApiExecutionRuntime
+from .execution_adapters.tela import TelaExecutionAdapter
 
 logger = logging.getLogger("director_studio.jobs")
 
@@ -39,6 +40,7 @@ _execution_adapters = ExecutionAdapterRegistry(
         _comfy_mcp_execution_adapter,
         _external_execution_adapter,
         _h3_api_execution_adapter,
+        TelaExecutionAdapter(),
     ]
 )
 
@@ -424,7 +426,6 @@ async def cancel_job(job_id: str) -> JobRecord | None:
                 await adapter.cancel(_runtime_for(adapter), job)
             except TypeError:
                 await adapter.cancel(_runtime_for(adapter))
-        job.status = JobStatus.cancelled
         if adapter.id == "h3_api":
             if job.external_task_id:
                 job.error = (
@@ -439,8 +440,11 @@ async def cancel_job(job_id: str) -> JobRecord | None:
                 )
             else:
                 job.error = "MiniMax H3 API job cancelled locally before submission"
+        elif adapter.id == "tela":
+            job.error = adapter.cancellation_message(job)
         else:
             job.error = "Cancelled by user"
+        job.status = JobStatus.cancelled
         store.save_job(job)
         if adapter.id in LOCAL_COMFY_ADAPTER_IDS and job_id not in _tasks:
             await get_orchestrator().release_generation(job_id)

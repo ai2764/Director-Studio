@@ -3,8 +3,9 @@ import type { Shot } from "../../shared/api/types";
 import { getShot, saveVideoContext, uploadVideoContext } from "./api";
 import { VideoContextPanel } from "../director/VideoContextPanel";
 
-export function ManualContinuity({ shot, shots, disabled, onSaved }: {
+export function ManualContinuity({ shot, shots, disabled, onSaved, provider = "local" }: {
   shot: Shot; shots: Shot[]; disabled: boolean; onSaved: (shot: Shot) => void;
+  provider?: "local" | "tela";
 }) {
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -18,8 +19,9 @@ export function ManualContinuity({ shot, shots, disabled, onSaved }: {
     if (value === "external_upload") { setUploading(true); return; }
     setUploading(false); setBusy(true);
     try {
-      await saveVideoContext(shot.id, value === "off" ? { mode: "off" }
-        : { mode: "previous_shot", source_shot_id: shots[index - 1].id });
+      const context = value === "off" ? { mode: "off" as const }
+        : { mode: "previous_shot" as const, source_shot_id: shots[index - 1].id };
+      await saveVideoContext(shot.id, context, provider);
       onSaved(await getShot(shot.id));
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setBusy(false); }
@@ -29,7 +31,8 @@ export function ManualContinuity({ shot, shots, disabled, onSaved }: {
     setBusy(true); setError("");
     try {
       const record = await uploadVideoContext(shot.project_id, file);
-      await saveVideoContext(shot.id, { mode: "external_upload", upload_id: record.upload_id });
+      const context = { mode: "external_upload" as const, upload_id: record.upload_id };
+      await saveVideoContext(shot.id, context, provider);
       onSaved(await getShot(shot.id)); setUploading(false);
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setBusy(false); }
@@ -49,7 +52,7 @@ export function ManualContinuity({ shot, shots, disabled, onSaved }: {
     {busy && <small role="status">Saving continuity…</small>}
     {error && <p role="alert" className="banner error">{error}</p>}
     {mode !== "off" && !uploading && <fieldset disabled={disabled || busy} className="manual-continuity-settings">
-      <VideoContextPanel shot={shot} shots={shots} showDisableControl={false} expanded onShotUpdated={onSaved} />
+      <VideoContextPanel shot={shot} shots={shots} showDisableControl={false} expanded provider={provider} onShotUpdated={onSaved} />
     </fieldset>}
   </section>;
 }

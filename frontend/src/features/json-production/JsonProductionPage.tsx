@@ -17,6 +17,7 @@ import {
   type H3Provider,
   type H3ProviderStatus,
 } from "../production/api";
+import { initialH3Provider } from "../production/h3Providers";
 import {
   clearJsonShotAsset,
   getStoryboard,
@@ -163,11 +164,7 @@ export function JsonProductionPage({
       .then((status) => {
         if (cancelled) return;
         setH3ProviderStatus(status);
-        setH3Provider(
-          status.default_provider === "minimax" && !status.minimax_configured
-            ? "local"
-            : status.default_provider,
-        );
+        setH3Provider(status.default_provider === "tela" && !status.tela_configured ? "local" : initialH3Provider(status));
       })
       .catch(() => {
         if (!cancelled) {
@@ -561,8 +558,9 @@ export function JsonProductionPage({
   );
   const selectedJob = selectedGeneration?.job ?? null;
   const selectedJobActive = selectedJob ? ACTIVE.includes(selectedJob.status) : false;
+  const telaAudioIssue = h3Provider === "tela" && !!selected?.audio?.length;
   const canGenerate = Boolean(
-    selected && !busy && !promptDirty && !selectedJobActive && readinessErrors.length === 0,
+    selected && !busy && !promptDirty && !selectedJobActive && readinessErrors.length === 0 && !telaAudioIssue,
   );
 
   const statusByShotId = useMemo(() => {
@@ -609,11 +607,14 @@ export function JsonProductionPage({
             ? " · not configured"
             : ""}
         </option>
+        {h3ProviderStatus?.tela_configured && <option value="tela">Tela</option>}
       </select>
-      <small>
+      <small role={telaAudioIssue ? "status" : undefined}>
         {h3Provider === "minimax"
           ? `Official API · ${h3ProviderStatus?.minimax_resolution || "768P"}`
-          : "Active local workflow"}
+          : h3Provider === "tela"
+            ? (telaAudioIssue ? "Clear the shot’s audio references to use Tela." : "Tela H3 workflow")
+            : "Active local workflow"}
       </small>
     </label>
   );

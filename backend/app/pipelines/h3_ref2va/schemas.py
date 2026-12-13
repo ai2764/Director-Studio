@@ -32,6 +32,7 @@ class H3Ref2VaJobResponse(BaseModel):
     json_shot_id: str | None = None
     json_storyboard_revision: int | None = None
     h3_provider: str = "local"
+    tela_progress: float | None = None
     h3_profile_id: str | None = None
     h3_profile_sha256: str | None = None
     h3_contract_version: int | None = None
@@ -85,6 +86,7 @@ class H3Ref2VaJobResponse(BaseModel):
             json_shot_id=p.get("json_shot_id") or None,
             json_storyboard_revision=revision_i,
             h3_provider=str(p.get("h3_provider") or "local"),
+            tela_progress=(p.get("tela_task") or {}).get("progress"),
             h3_profile_id=p.get("h3_profile_id") or None,
             h3_profile_sha256=p.get("h3_profile_sha256") or None,
             h3_contract_version=p.get("h3_contract_version"),

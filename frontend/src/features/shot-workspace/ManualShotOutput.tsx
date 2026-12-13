@@ -5,19 +5,21 @@ import type { PromptCheck } from "./promptCheck";
 import { getDirectorChatSession } from "./api";
 import { WorkspaceMascot } from "./WorkspaceMascot";
 import { cancelH3Job, getH3Job, getH3ProviderStatus, getLocalH3Resolutions, getShot, submitShot,
-  type H3JobRecord, type H3Provider, type LocalH3Resolution } from "../production/api";
+  type H3JobRecord, type H3Provider, type H3ProviderStatus, type LocalH3Resolution } from "../production/api";
+import { initialH3Provider, telaShotIssue } from "../production/h3Providers";
 
 const active = (status?: string) => ["queued", "uploading", "running"].includes(status || "");
 const labels: Record<string, string> = { queued: "Queued", uploading: "Uploading", running: "Generating", succeeded: "Completed", failed: "Failed", cancelled: "Cancelled" };
 
-export function ManualShotOutput({ shot, disabled, onSaved, check, promptWriting = false, generationRef }: {
+export function ManualShotOutput({ shot, disabled, onSaved, check, promptWriting = false, generationRef, onProviderChange }: {
   shot: Shot; disabled: boolean; onSaved: (shot: Shot) => void;
   check?: PromptCheck | null; promptWriting?: boolean;
   generationRef?: Ref<{generate: (source: Shot) => Promise<void>; prepare?: () => void; clear?: () => void}>;
+  onProviderChange?: (provider: H3Provider) => void;
 }) {
   const [job, setJob] = useState<H3JobRecord | null>(null);
   const [provider, setProvider] = useState<H3Provider>("local");
-  const [minimax, setMinimax] = useState(false);
+  const [providerStatus, setProviderStatus] = useState<H3ProviderStatus | null>(null);
   const [resolutions, setResolutions] = useState<LocalH3Resolution[]>([]);
   const [resolution, setResolution] = useState("auto");
   const [sizeLoading, setSizeLoading] = useState(true);
@@ -33,13 +35,14 @@ export function ManualShotOutput({ shot, disabled, onSaved, check, promptWriting
   useEffect(() => {
     mounted.current = true;
     void getH3ProviderStatus().then((status) => {
-      if (mounted.current) { setProvider(status.default_provider); setMinimax(status.minimax_configured); }
+      if (mounted.current) { setProvider(initialH3Provider(status)); setProviderStatus(status); }
     }).catch((cause) => { if (mounted.current) setError(String(cause)); });
     void getLocalH3Resolutions().then((data) => {
       if (mounted.current) setResolutions(data.presets);
     }).catch((cause) => { if (mounted.current) setError(String(cause)); });
     return () => { mounted.current = false; };
   }, []);
+  useEffect(() => { onProviderChange?.(provider); }, [onProviderChange, provider]);
   useEffect(() => {
     let current = true;
     setSizeLoading(true);
@@ -85,6 +88,7 @@ export function ManualShotOutput({ shot, disabled, onSaved, check, promptWriting
     return () => { current = false; clearTimeout(timer); };
   }, [shot.id, shot.h3_job_id]);
   const running = active(job?.status) || (!job && active(shot.status));
+  const providerIssue = provider === "tela" ? telaShotIssue(shot, providerStatus) : null;
   const ready = shot.refs.length > 0 && promptReady(shot.prompt_sections) && shot.meta?.material_review_pending !== true
     && (!check || check.valid);
   const video = job?.outputs.video?.url || job?.outputs.master?.url;
@@ -129,13 +133,17 @@ export function ManualShotOutput({ shot, disabled, onSaved, check, promptWriting
     setBusy(true); setError("");
     try {
       const selectedProvider = options?.provider || provider;
+      if (selectedProvider === "tela" && providerStatus) {
+        const issue = telaShotIssue(target, providerStatus);
+        if (issue) throw new Error(issue);
+      }
       let selectedResolution = options?.resolution || resolution;
       if (!options && source && target.video_context?.mode !== "previous_shot") {
         const response = await fetch(sizeUrl);
         if (!response.ok) throw new Error("Project size could not be loaded.");
         selectedResolution = (await response.json() as {preset:string}).preset;
       }
-      const preset = selectedProvider === "local" && target.video_context?.mode !== "previous_shot"
+      const preset = selectedProvider !== "minimax" && target.video_context?.mode !== "previous_shot"
         ? resolutions.find((item) => item.id === selectedResolution) : undefined;
       const saved = await submitShot(target.id, selectedProvider, preset && { width: preset.width, height: preset.height });
       // The job belongs to this shot even if the user has selected another one.
@@ -160,21 +168,23 @@ export function ManualShotOutput({ shot, disabled, onSaved, check, promptWriting
       {video ? <video key={video} src={video} controls preload="metadata" /> : <p>{running ? "Generating video. It will appear here when ready." : "Your generated video will appear here."}</p>}
     </div>
     {job && <p role="status">{labels[job.status] || job.status}</p>}
-    {running && <progress aria-label="Generating video" />}
+    {running && <progress aria-label="Generating video" max={100} value={job?.tela_progress ?? undefined} />}
     {job?.error && <p role="alert" className="banner error">{job.error}</p>}
     {error && <p role="alert" className="banner error">{error}</p>}
     {!promptWriting && check?.stale && <p className="manual-prompt-warning" role="alert">This prompt is out of date. Rewrite it before generating a video.</p>}
     {!promptWriting && check && !check.valid && !check.stale && Object.values(shot.prompt_sections).some(Boolean)
       && <p className="manual-prompt-warning" role="alert">Prompt checks failed. See the issues beside the prompt.</p>}
     <label>Provider<select aria-label="Provider" value={provider} disabled={busy || running} onChange={(e) => setProvider(e.target.value as H3Provider)}>
-      <option value="local">ComfyUI</option>{minimax && <option value="minimax">MiniMax</option>}
+      <option value="local">ComfyUI</option>{providerStatus?.minimax_configured && <option value="minimax">MiniMax</option>}
+      {(providerStatus?.tela_configured || providerStatus?.tela_motion_configured) && <option value="tela">Tela</option>}
     </select></label>
-    {provider === "local" && <label>Project size<select aria-label="Video size" value={shot.video_context?.mode === "previous_shot" ? "auto" : resolution} disabled={busy || running || sizeLoading || shot.video_context?.mode === "previous_shot"} onChange={(e) => void changeSize(e.target.value)}>
+    {providerIssue && <small role="status">{providerIssue}</small>}
+    {provider !== "minimax" && <label>Project size<select aria-label="Video size" value={shot.video_context?.mode === "previous_shot" ? "auto" : resolution} disabled={busy || running || sizeLoading || shot.video_context?.mode === "previous_shot"} onChange={(e) => void changeSize(e.target.value)}>
       <option value="auto">{shot.video_context?.mode === "previous_shot" ? "Match source video" : sizeLoading ? "Loading project size…" : "Project default"}</option>
       {resolutions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
     </select></label>}
-    {provider === "local" && <small>{shot.video_context?.mode === "previous_shot" ? "Matches the source video size." : "Saved for this project and used by Write prompt & generate."}</small>}
-    <button className={`btn primary${busy || running ? " is-running" : ""}`} disabled={disabled || busy || running || sizeLoading || !ready} onClick={() => void generate()}>
+    {provider !== "minimax" && <small>{shot.video_context?.mode === "previous_shot" ? "Matches the source video size." : "Saved for this project and used by Write prompt & generate."}</small>}
+    <button className={`btn primary${busy || running ? " is-running" : ""}`} disabled={disabled || busy || running || sizeLoading || !ready || !!providerIssue} onClick={() => void generate()}>
       {busy ? "Working…" : running ? "Generating…" : video ? "Regenerate video" : "Generate video"}</button>
     {running && <button className="btn secondary is-running" disabled={busy} onClick={() => void cancel()}>Cancel generation</button>}
     {!ready && <small>Link references and write a complete prompt to generate a video.</small>}

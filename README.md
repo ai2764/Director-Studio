@@ -199,6 +199,28 @@ DS_H3_MINIMAX_API_KEY=your-secret-key
 DS_H3_PROVIDER=minimax
 ```
 
+### Tela generation and Motion Context
+
+Point each setting at the Tela server running that mode. Use the server origin without a `/v1` suffix.
+
+```dotenv
+DS_H3_TELA_BASE_URL=http://127.0.0.1:8765
+DS_H3_TELA_MOTION_BASE_URL=http://127.0.0.1:8766
+DS_VIDEO_CONTEXT_ENABLED=true
+# Optional initial provider. Select the provider per run in the app.
+# DS_H3_PROVIDER=tela
+```
+
+Select **Tela** in Production or Shot Workspace. For Motion Context, select a completed earlier shot or upload a source video in Continuity. JSON Production supports standalone Tela shots. The motion endpoint must implement `motion_context_frames`, even if its version string matches an upstream build. Director Studio takes the last 22 source frames, submits them as the video reference, and removes the history and any frame-grid padding from the returned MP4 and its audio. FFmpeg and FFprobe are required for continuation.
+
+| Workflow | Where to switch or edit it |
+| --- | --- |
+| Local ComfyUI H3, including compatible continuation graphs | Import, map, test, and select a workflow in **Settings → Workflows → H3**. The graph controls its model, LoRAs, sampler, and context behavior. |
+| Tela standalone and Tela Motion Context | Configure each endpoint independently and select Tela when submitting a shot. Tela runs its native H3 pipeline. This integration sends LCM, six steps, and CFG 1 for both modes. |
+| MiniMax official API | Select MiniMax when submitting a shot. Its workflow runs on the official service. |
+
+Tela accepts up to nine ordered Picture references and generates audio from the prompt. Use Local ComfyUI for mapped Voice or source-audio workflows. For a previous-shot continuation, Director Studio uses the source video resolution. Tela uses finished video across providers, so a finished ComfyUI clip can be the source for a Tela continuation.
+
 Director Studio coordinates local generation with Ollama, LM Studio or llama-swap through its built-in exclusive GPU lock. VRAM policy, queue timeout, and LLM residency use internal defaults and require no user configuration.
 
 Do not publish `.env`; it may contain provider credentials. Projects and generated application state are stored in the adjacent `data` folder. Back up that folder before replacing or upgrading the package.

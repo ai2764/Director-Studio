@@ -5,6 +5,7 @@ import { PROMPT_SECTION_KEYS, refPreviewCandidates, type Shot, type ShotRef } fr
 import { cancelDirectorChatSession, chatWithDirectorStream, getDirectorChatSession, getProject, replaceShotMaterials, suggestShotMaterials, type AgentProgress } from "./api";
 import { ShotMaterialEditor } from "./WorkspaceReferences";
 import { ManualContinuity } from "./ManualContinuity";
+import type { H3Provider } from "../production/api";
 import { ManualShotOutput } from "./ManualShotOutput";
 import { formatDialogue } from "./api";
 import type { PromptCheck } from "./promptCheck";
@@ -81,6 +82,7 @@ export function ShotEditor({ shot, index, shots, busy, onSaved, onWrite, onDelet
   const [checkingPrompt, setCheckingPrompt] = useState(true);
   const [checkedShot, setCheckedShot] = useState<Shot | null>(null);
   const [checkError, setCheckError] = useState("");
+  const [videoProvider, setVideoProvider] = useState<H3Provider>("local");
   useEffect(() => {
     let current = true;
     setCheckingPrompt(true); setCheckError("");
@@ -376,7 +378,8 @@ export function ShotEditor({ shot, index, shots, busy, onSaved, onWrite, onDelet
       onSaved(saved);
       void json<{version:string}>(`/api/shot-workspace/shots/${shot.id}/description`).then((input) => setVersion(input.version)).catch((cause) => setError(String(cause)));
     }} />
-    <ManualContinuity shot={shot} shots={shots} disabled={disabled} onSaved={onSaved} />
+    <ManualContinuity shot={shot} shots={shots} disabled={disabled} onSaved={onSaved}
+      provider={videoProvider === "tela" ? "tela" : "local"} />
     </section>
     <section className={`manual-prompt-section${autoStage === "prompt" || writing ? " workflow-stage-active" : ""}`} aria-label="Prompt workflow" data-workflow-stage="prompt" data-active={autoStage === "prompt" || writing || undefined}>
     <div className="manual-prompt-heading"><strong className="manual-prompt-label">Prompt</strong><TimingNote entry={latestTiming("prompt")} /></div>
@@ -409,7 +412,7 @@ export function ShotEditor({ shot, index, shots, busy, onSaved, onWrite, onDelet
     <DescriptionAssistant shotId={shot.id} description={description} savedDescription={shot.script_beat} disabled={disabled} ready={!!version}
       onRequest={assistDescription} onUndo={undoDescriptionChange} canUndo={!!beforeAmendment} />
   </article><ManualShotOutput generationRef={generationRef} shot={shot} disabled={disabled || dirty || checkPending || !!checkError}
-    check={effectiveCheck} promptWriting={promptWriting} onSaved={onSaved} /></div>;
+    check={effectiveCheck} promptWriting={promptWriting} onSaved={onSaved} onProviderChange={setVideoProvider} /></div>;
 }
 
 export function ShotWorkspacePage({ desktopOutput = false }: { desktopOutput?: boolean } = {}) {

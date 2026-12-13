@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     # the official Comfy MCP transport; ``minimax`` uses the official
     # asynchronous MiniMax H3 V2 API. ``mcp`` remains a legacy alias for local.
     h3_provider: str = "local"
+    h3_tela_base_url: str = ""
+    h3_tela_motion_base_url: str = ""
     # Experiment switch. The main instance leaves this false.
     video_context_enabled: bool = False
     comfy_mcp_command: str = "comfy-mcp"

@@ -123,7 +123,7 @@ router = APIRouter(tags=["projects"])
 
 
 class H3SubmitOptions(BaseModel):
-    h3_provider: Literal["local", "minimax"] | None = None
+    h3_provider: Literal["local", "minimax", "tela"] | None = None
     width: int | None = None
     height: int | None = None
 
@@ -2064,13 +2064,13 @@ def get_shot_video_generations(shot_id: str):
 
 
 @router.get("/shots/{shot_id}/video-context")
-def get_shot_video_context(shot_id: str) -> dict:
+def get_shot_video_context(shot_id: str, provider: Literal["local", "tela"] | None = None) -> dict:
     """Expose saved continuation and its source-size constraint without host paths."""
     if not settings.video_context_enabled:
         raise HTTPException(403, "Video context is disabled")
     from ..core.projects.video_context import VideoContextError, video_context_status, video_context_resolution
     shot = _find_shot(shot_id)
-    status = video_context_status(shot)
+    status = video_context_status(shot, provider=provider)
     status["resolution"] = None
     if not status["blocked_reasons"]:
         try:
@@ -2082,7 +2082,9 @@ def get_shot_video_context(shot_id: str) -> dict:
 
 
 @router.put("/shots/{shot_id}/video-context")
-def put_shot_video_context(shot_id: str, config: ShotVideoContext) -> dict:
+def put_shot_video_context(
+    shot_id: str, config: ShotVideoContext, provider: Literal["local", "tela"] | None = None,
+) -> dict:
     """Save continuation settings. Disabled instances reject the write."""
     if not settings.video_context_enabled:
         raise HTTPException(403, "Video context is disabled")
@@ -2090,7 +2092,7 @@ def put_shot_video_context(shot_id: str, config: ShotVideoContext) -> dict:
 
     shot = _find_shot(shot_id)
     try:
-        return configure_video_context(shot.project_id, shot.id, config)
+        return configure_video_context(shot.project_id, shot.id, config, provider=provider)
     except VideoContextError as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -2137,9 +2139,27 @@ async def submit_shot_endpoint(
             raise HTTPException(409, str(exc)) from exc
     if shot.music_segment is not None and project.mode != ProjectMode.mv:
         raise HTTPException(400, "Music segments require a Music Video project")
+    h3_provider = str((options.h3_provider if options else None) or settings.h3_provider or "local").strip().lower()
+    if h3_provider == "mcp":
+        h3_provider = "local"
+    if h3_provider not in {"local", "minimax", "tela"}:
+        raise HTTPException(400, f"Unsupported H3 provider: {h3_provider}")
+    has_context = shot.video_context is not None and shot.video_context.mode != "off"
+    if h3_provider == "minimax" and has_context:
+        raise HTTPException(400, "Video continuation requires Local H3 or Tela")
+    if h3_provider == "tela":
+        from ..integrations.tela import tela_endpoint
+        if has_context and not settings.video_context_enabled:
+            raise HTTPException(400, "Enable video context to use the saved continuation with Tela")
+        try:
+            tela_endpoint(motion=has_context)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if shot.voice_refs or shot.source_audio_path:
+            raise HTTPException(400, "Tela supports generated audio. Remove Voice references or locked source audio.")
     if settings.video_context_enabled:
         from ..core.projects.video_context import video_context_status
-        context_blocks = video_context_status(shot)["blocked_reasons"]
+        context_blocks = video_context_status(shot, provider=h3_provider)["blocked_reasons"]
         if context_blocks:
             raise HTTPException(400, "; ".join(context_blocks))
     music_active = (
@@ -2147,6 +2167,8 @@ async def submit_shot_endpoint(
         and shot.music_segment is not None
         and shot.music_segment.use_as_audio_reference
     )
+    if h3_provider == "tela" and music_active:
+        raise HTTPException(400, "Select Local H3 for a shot with a music reference")
     lyric_matches = _mv_dialogue_song_matches(project, shot)
     if lyric_matches and not music_active:
         raise HTTPException(
@@ -2184,19 +2206,6 @@ async def submit_shot_endpoint(
         or managed_scope.shot_id != shot.id
     ):
         raise HTTPException(409, "Stop the managed run before submitting H3 manually")
-    h3_provider = str(
-        (
-            options.h3_provider
-            if options and options.h3_provider
-            else settings.h3_provider
-        )
-        or "local"
-    ).strip().lower()
-    if h3_provider not in {"local", "minimax"}:
-        raise HTTPException(400, f"Unsupported H3 provider: {h3_provider}")
-    if (h3_provider != "local" and shot.video_context is not None
-            and shot.video_context.mode != "off"):
-        raise HTTPException(400, "Video continuation requires the local H3 provider")
     inherited_resolution = None
     if settings.video_context_enabled:
         from ..core.projects.video_context import video_context_resolution, VideoContextError
@@ -2459,7 +2468,7 @@ async def submit_shot_endpoint(
 
     try:
         staged_context = submission_video_context(
-            latest_shot, width=width, height=height, delivered_frames=frames
+            latest_shot, width=width, height=height, delivered_frames=frames, provider=h3_provider,
         )
     except VideoContextError as exc:
         raise HTTPException(400, str(exc)) from exc

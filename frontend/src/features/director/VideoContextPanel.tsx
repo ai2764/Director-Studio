@@ -77,16 +77,19 @@ export function VideoContextPanel({
   expanded = false,
   showDisableControl = true,
   onShotUpdated,
+  provider,
 }: {
   shot: Shot;
   shots: Shot[];
   expanded?: boolean;
   showDisableControl?: boolean;
   onShotUpdated?: (shot: Shot) => void;
+  provider?: "local" | "tela";
 }) {
   const context = shot.video_context;
   const active = activeContext(context);
   const previous = sourceOf(shots, shot);
+  const tela = provider === "tela";
   const [open, setOpen] = useState(expanded);
   const [profile, setProfile] = useState<"builtin" | "custom" | null>(null);
   const [frames, setFrames] = useState(String(legalWindow(context?.context_frames)));
@@ -107,7 +110,7 @@ export function VideoContextPanel({
   }, [shot]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || tela) return;
     let cancelled = false;
     fetchH3Profiles()
       .then((profiles) => {
@@ -119,7 +122,7 @@ export function VideoContextPanel({
     return () => {
       cancelled = true;
     };
-  }, [open, active]);
+  }, [open, active, tela]);
 
   useEffect(() => {
     setJobs([]);
@@ -183,6 +186,8 @@ export function VideoContextPanel({
     : "";
 
   function payload(body: VideoContextSave, windowFrames = legalWindow(context?.context_frames), audio = carry): VideoContextSave {
+    if (tela) return { context_frames: context?.context_frames ?? undefined, carry_audio: context?.carry_audio ?? undefined,
+      audio_context_frames: context?.audio_context_frames ?? undefined, ...body };
     if (profile === "custom") return body;
     return { ...body, context_frames: windowFrames, carry_audio: audio };
   }
@@ -191,7 +196,8 @@ export function VideoContextPanel({
     setBusy(true);
     setError(null);
     try {
-      await saveVideoContext(shot.id, body);
+      if (provider) await saveVideoContext(shot.id, body, provider);
+      else await saveVideoContext(shot.id, body);
       onShotUpdated?.(await getShot(shot.id));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -242,7 +248,8 @@ export function VideoContextPanel({
     <section className="video-context-panel" role="region" aria-label="Video continuation">
       <VideoDependencyIndicator shot={shot} shots={shots} />
       <div className="video-context-window">
-        {profile === "builtin" ? <label>
+        {tela ? <small>Tela uses the last 22 frames and generates new audio.</small> : null}
+        {!tela && profile === "builtin" ? <label>
           Context window
           <input type="number" aria-label="Context window" min={5} max={56} step={17}
             value={frames} disabled={busy} onChange={(event) => setFrames(event.target.value)}
@@ -250,11 +257,11 @@ export function VideoContextPanel({
               if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
             }} />
         </label> : null}
-        {profile === "custom" ? <label>
+        {!tela && profile === "custom" ? <label>
           Context window
           <input aria-label="Context window" readOnly value="Configured by workflow" />
         </label> : null}
-        {profile === "builtin" ? <small>{contextWindowLabel(legalWindow(context?.context_frames))}</small> : null}
+        {!tela && profile === "builtin" ? <small>{contextWindowLabel(legalWindow(context?.context_frames))}</small> : null}
       </div>
       {blocks.map((reason) => <p key={reason} className="video-context-blocked">{reason}</p>)}
       {waitingForSource ? <p role="status">Continuation plan saved. Waiting for the source video.</p> : null}
@@ -322,7 +329,7 @@ export function VideoContextPanel({
               ))}
             </select>
           </label>
-          {profile === "builtin" ? (
+          {!tela && profile === "builtin" ? (
             <label>
               <input
                 type="checkbox"

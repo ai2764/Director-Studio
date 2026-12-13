@@ -32,6 +32,7 @@ import { ShotMaterialEditor } from "../director/ShotMaterialEditor";
 import { VideoContextPanel } from "../director/VideoContextPanel";
 import { getVideoContextStatus } from "../director/api";
 import { ManagedRunControls } from "./ManagedRunControls";
+import { H3_PROVIDER_LABELS, initialH3Provider, telaShotIssue } from "./h3Providers";
 import { fetchH3Profiles } from "../../shared/api/client";
 import type { H3ActiveProfile } from "../../shared/api/types";
 
@@ -159,7 +160,7 @@ export function ProductionPage({
     return () => { profileRequest.current += 1; };
   }, [active, refreshWorkflowProfile]);
   useEffect(() => {
-    if (h3Job && h3Job.h3_provider !== "minimax" && !ACTIVE.includes(h3Job.status))
+    if (h3Job && (!h3Job.h3_provider || h3Job.h3_provider === "local") && !ACTIVE.includes(h3Job.status))
       void refreshWorkflowProfile();
   }, [h3Job?.id, h3Job?.status, refreshWorkflowProfile]);
   const [tab, setTab] = useState<DrawerTab>("layout");
@@ -186,11 +187,12 @@ export function ProductionPage({
     setContextSize(null);
     if (!selected || !continuesPrevious) return;
     let cancelled = false;
-    getVideoContextStatus(selected.id).then((status) => {
+    const request = getVideoContextStatus(selected.id, h3Provider === "tela" ? "tela" : "local");
+    request.then((status) => {
       if (!cancelled && status.resolution) setContextSize({ shotId: selected.id, ...status.resolution });
     }).catch(() => { /* Submission rechecks the source and reports a missing video. */ });
     return () => { cancelled = true; };
-  }, [selected, continuesPrevious]);
+  }, [selected, continuesPrevious, h3Provider]);
   const currentLayout = useMemo(() => {
     if (!selected) return null;
     return selected.layout_refs.find(
@@ -269,11 +271,7 @@ export function ProductionPage({
       .then((status) => {
         if (cancelled) return;
         setH3ProviderStatus(status);
-        setH3Provider(
-          status.default_provider === "minimax" && !status.minimax_configured
-            ? "local"
-            : status.default_provider,
-        );
+        setH3Provider(initialH3Provider(status));
       })
       .catch(() => {
         if (!cancelled) {
@@ -430,7 +428,7 @@ export function ProductionPage({
     setBusy(true);
     try {
       const resolution =
-        h3Provider !== "local" || continuesPrevious || resolutionPreset === "auto"
+        h3Provider === "minimax" || continuesPrevious || resolutionPreset === "auto"
           ? undefined
           : localResolutions.find((preset) => preset.id === resolutionPreset);
       if (h3Provider === "local") await refreshWorkflowProfile();
@@ -520,10 +518,12 @@ export function ProductionPage({
   };
 
   const jobActive = h3Job ? ACTIVE.includes(h3Job.status) : false;
+  const providerIssue = h3Provider === "tela" ? telaShotIssue(selected, h3ProviderStatus) : null;
   // No Gate-2 approve: ready when refs + six-section prompt exist and not mid-run
   const canSubmit =
     !!selected &&
     !jobActive &&
+    !providerIssue &&
     !["queued", "running"].includes(selected.status) &&
     (selected.refs?.length ?? 0) > 0 &&
     promptReady(selected.prompt_sections);
@@ -555,11 +555,14 @@ export function ProductionPage({
             ? " · not configured"
             : ""}
         </option>
+        {(h3ProviderStatus?.tela_configured || h3ProviderStatus?.tela_motion_configured) && (
+          <option value="tela">Tela</option>
+        )}
       </select>
-      <small>
+      <small role={providerIssue ? "status" : undefined}>
         {h3Provider === "minimax"
           ? `Official API · ${h3ProviderStatus?.minimax_resolution || "768P"}`
-          : "Local ComfyUI workflow"}
+          : h3Provider === "tela" ? (providerIssue || "Tela H3 workflow") : "Local ComfyUI workflow"}
       </small>
     </label>
   );
@@ -670,8 +673,9 @@ export function ProductionPage({
                 </div>
               ) : null}
               {providerPicker}
-              {h3Provider === "local" ? <VideoContextPanel key={selected.id} shot={selected} shots={shots} onShotUpdated={replaceShot} /> : null}
-              {h3Provider === "local" ? resolutionPicker : null}
+              {h3Provider !== "minimax" ? <VideoContextPanel key={selected.id} shot={selected} shots={shots}
+                provider={h3Provider} onShotUpdated={replaceShot} /> : null}
+              {h3Provider !== "minimax" ? resolutionPicker : null}
               <button
                 type="button"
                 className="btn primary mobile-production-run"
@@ -1117,8 +1121,9 @@ export function ProductionPage({
 
                 {tab === "run" ? (
                   <div className="tab-panel">
-                    {h3Provider === "local" ? <VideoContextPanel key={selected.id} shot={selected} shots={shots} onShotUpdated={replaceShot} /> : null}
-                    {h3Provider === "local" ? resolutionPicker : null}
+                    {h3Provider !== "minimax" ? <VideoContextPanel key={selected.id} shot={selected} shots={shots}
+                      provider={h3Provider} onShotUpdated={replaceShot} /> : null}
+                    {h3Provider !== "minimax" ? resolutionPicker : null}
                     <ol className="run-steps">
                       <li className={(selected.refs?.length ?? 0) > 0 ? "done" : ""}>
                         Refs cast
@@ -1153,7 +1158,8 @@ export function ProductionPage({
                           <span className="job-id">{h3Job.id}</span>
                         </div>
                         <div className="field-hint">
-                          Provider: {h3Job.h3_provider === "minimax" ? "MiniMax · Official API" : "Local · ComfyUI"}
+                          Provider: {H3_PROVIDER_LABELS[h3Job.h3_provider ?? "local"]}
+                          {jobActive && h3Job.tela_progress != null ? ` · ${Math.round(h3Job.tela_progress)}%` : ""}
                         </div>
                         {h3Job.error ? (
                           <div className="banner error">{h3Job.error}</div>

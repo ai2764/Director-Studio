@@ -190,10 +190,20 @@ async def submit_json_shot(
     selected_h3_provider = str(
         h3_provider or settings.h3_provider or "local"
     ).strip().lower()
-    if selected_h3_provider not in {"local", "minimax"}:
+    if selected_h3_provider == "mcp":
+        selected_h3_provider = "local"
+    if selected_h3_provider not in {"local", "minimax", "tela"}:
         raise HTTPException(
             400, f"Unsupported H3 provider: {selected_h3_provider}"
         )
+    if selected_h3_provider == "tela":
+        from ..integrations.tela import tela_endpoint
+        try:
+            tela_endpoint()
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if shot.audio or audios:
+            raise HTTPException(400, "Tela supports generated audio. Remove the shot's audio references.")
     if selected_h3_provider == "minimax" and not str(
         settings.h3_minimax_api_key or ""
     ).strip():

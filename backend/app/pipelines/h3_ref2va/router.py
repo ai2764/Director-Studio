@@ -35,10 +35,12 @@ def _to_response(job) -> H3Ref2VaJobResponse:
 @router.get("/h3-ref2va/provider")
 async def get_h3_provider_status() -> dict[str, object]:
     default_provider = str(settings.h3_provider or "local").strip().lower()
-    if default_provider not in {"local", "minimax"}:
+    if default_provider not in {"local", "minimax", "tela"}:
         default_provider = "local"
     return {
         "default_provider": default_provider,
+        "tela_configured": bool(settings.h3_tela_base_url.strip()),
+        "tela_motion_configured": bool(settings.video_context_enabled and settings.h3_tela_motion_base_url.strip()),
         "minimax_configured": bool(str(settings.h3_minimax_api_key or "").strip()),
         "minimax_resolution": str(settings.h3_minimax_resolution or "768P"),
     }
@@ -93,7 +95,7 @@ async def cancel_h3_job(job_id: str) -> H3Ref2VaJobResponse:
 
 @router.post("/h3-ref2va/jobs/{job_id}/resume", response_model=H3Ref2VaJobResponse)
 async def resume_h3_job(job_id: str) -> H3Ref2VaJobResponse:
-    """Resume monitoring a previously submitted local or MiniMax H3 task."""
+    """Resume monitoring a previously submitted H3 provider task."""
     job = load_job(job_id)
     if not job or job.pipeline_id != "h3_ref2va":
         raise HTTPException(404, "Job not found")
