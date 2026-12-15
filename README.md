@@ -201,12 +201,15 @@ DS_H3_PROVIDER=minimax
 
 ### Tela generation and Motion Context
 
-Point each setting at the Tela server running that mode. Use the server origin without a `/v1` suffix.
+Portable includes the Director Studio client for [Tela](https://github.com/sfumato-ai/tela). Run a separate Tela server with an H3 Ref2VA model and a compatible six-step preset. Model weights, LoRAs and the Tela runtime are separate downloads. The server selects the model and LoRA.
+
+For a first shot, put only `DS_H3_TELA_BASE_URL` in the `.env` beside the Portable executable (or `backend/.env` for source installs). Use your server origin without a `/v1` suffix and restart Director Studio. Select **Tela**, add a Picture reference and describe the shot. Leave both Motion Context settings commented out unless you have a compatible server.
 
 ```dotenv
 DS_H3_TELA_BASE_URL=http://127.0.0.1:8765
-DS_H3_TELA_MOTION_BASE_URL=http://127.0.0.1:8766
-DS_VIDEO_CONTEXT_ENABLED=true
+# Optional Motion Context extension
+# DS_H3_TELA_MOTION_BASE_URL=http://127.0.0.1:8766
+# DS_VIDEO_CONTEXT_ENABLED=true
 # Optional initial provider. Select the provider per run in the app.
 # DS_H3_PROVIDER=tela
 ```
@@ -221,7 +224,7 @@ Select **Tela** in Production or Shot Workspace. For Motion Context, select a co
 
 Tela accepts up to nine ordered Picture references and generates audio from the prompt. Use Local ComfyUI for mapped Voice or source-audio workflows. For a previous-shot continuation, Director Studio uses the source video resolution. Tela uses finished video across providers, so a finished ComfyUI clip can be the source for a Tela continuation.
 
-Director Studio coordinates local generation with Ollama, LM Studio or llama-swap through its built-in exclusive GPU lock. VRAM policy, queue timeout, and LLM residency use internal defaults and require no user configuration.
+Director Studio coordinates local ComfyUI generation with Ollama, LM Studio or llama-swap through its built-in exclusive GPU lock. Tela runs outside that lock. If servers share a GPU, run one generation at a time and check the Tela queue before switching providers, including after a local cancellation.
 
 Do not publish `.env`; it may contain provider credentials. Projects and generated application state are stored in the adjacent `data` folder. Back up that folder before replacing or upgrading the package.
 
@@ -789,7 +792,7 @@ The song player appears above Director and Shots. Listen to the full song or loo
 
 ### Experimental video continuation
 
-Set `DS_VIDEO_CONTEXT_ENABLED=true` in the source or portable `.env`, then restart Director Studio. The experiment is off by default and supports **local H3** only.
+Set `DS_VIDEO_CONTEXT_ENABLED=true` in the source or portable `.env`, then restart Director Studio. The experiment is off by default. The steps below cover local ComfyUI H3. For Tela, see [Tela generation and Motion Context](#tela-generation-and-motion-context).
 
 - Ask Director to continue a completed earlier shot, or configure a source video for the target shot. Sources can come from nonadjacent earlier shots or an uploaded clip; unrelated intermediate shots can remain independent.
 - An explicitly selected take stays pinned. Agent configuration can instead follow the source shot's current take. Source changes invalidate the saved continuation prompt so it must be updated before resubmission.
