@@ -162,7 +162,7 @@ async def test_configure_rejects_unsupported_runtime_without_saving(monkeypatch,
     project, first, second = _board(monkeypatch, tmp_path)
     job = _succeed(project.id, first.id)
     save_shot(first.model_copy(update={"h3_job_id": job.id}))
-    def unsupported(config):
+    def unsupported(config, *, provider=None):
         raise ValueError("Only a single Ref2AV Motion Context variation is certified")
     monkeypatch.setattr("app.core.projects.video_context._runtime_options", unsupported)
     _, payloads, actions, _ = await _call(
