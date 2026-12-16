@@ -58,12 +58,14 @@ export async function approveShot(shotId: string): Promise<Shot> {
   return res.json();
 }
 
-export type H3Provider = "local" | "minimax";
+export type H3Provider = "local" | "minimax" | "tela";
 
 export interface H3ProviderStatus {
   default_provider: H3Provider;
   minimax_configured: boolean;
   minimax_resolution: string;
+  tela_configured?: boolean;
+  tela_motion_configured?: boolean;
 }
 
 export async function getH3ProviderStatus(): Promise<H3ProviderStatus> {
@@ -223,6 +225,7 @@ export interface H3JobRecord {
   input_previews: Record<string, string>;
   pipeline_id: string;
   h3_provider?: H3Provider;
+  tela_progress?: number | null;
   h3_profile_id?: string | null;
   h3_profile_sha256?: string | null;
   h3_contract_version?: number | null;

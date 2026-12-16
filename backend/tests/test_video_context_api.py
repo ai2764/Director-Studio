@@ -93,7 +93,7 @@ async def test_minimax_rejects_active_video_context_before_a_job(monkeypatch, tm
     with pytest.raises(HTTPException) as error:
         await api.submit_shot_endpoint(second.id, svc=Service(), options=api.H3SubmitOptions(h3_provider="minimax"))
     assert error.value.status_code == 400
-    assert "requires the local H3 provider" in error.value.detail
+    assert "requires Local H3 or Tela" in error.value.detail
     assert {job.id for job in list_jobs(project_id=project.id)} == before
 
 
@@ -145,8 +145,9 @@ def test_upload_records_media_and_rejects_bad_files(monkeypatch, tmp_path):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("source_size", [(864, 480), (480, 864)])
 @pytest.mark.parametrize("intermediate_count", [0, 2])
+@pytest.mark.parametrize("provider", ["local", "tela"])
 async def test_submit_puts_context_bytes_on_the_job_and_stops_when_unreadable(
-    monkeypatch, tmp_path, source_size, intermediate_count
+    monkeypatch, tmp_path, source_size, intermediate_count, provider,
 ):
     project = _isolate(monkeypatch, tmp_path)
     first = Shot(
@@ -189,6 +190,10 @@ async def test_submit_puts_context_bytes_on_the_job_and_stops_when_unreadable(
 
     from app.api import projects as api
     from app.core.jobs.store import save_input_file
+    if provider == "tela":
+        monkeypatch.setattr(settings, "h3_tela_motion_base_url", "http://motion.test")
+        monkeypatch.setattr("app.core.projects.video_context._tela_tail", lambda *args, **kwargs: b"tail")
+    options = api.H3SubmitOptions(h3_provider=provider)
 
     async def _start(started, images=None):
         for kind, (filename, data) in (images or {}).items():
@@ -224,14 +229,20 @@ async def test_submit_puts_context_bytes_on_the_job_and_stops_when_unreadable(
         async def write_prompts_after_layout(self, _shot_id):
             raise AssertionError("prompt refresh is not part of this submit")
 
-    submitted = await api.submit_shot_endpoint(second.id, svc=_Service(), options=None)
+    submitted = await api.submit_shot_endpoint(second.id, svc=_Service(), options=options)
     stored = load_job(submitted.h3_job_id)
     assert (stored.params["width"], stored.params["height"]) == source_size
-    assert stored.params["video_context_source"]["sha256"]
+    context = stored.params["video_context_source"]
+    if provider == "tela":
+        assert context["reference_kind"] == "tela_motion_context"
+        assert context["context_frames"] == 22
+        assert context["carry_audio"] is False
+    else:
+        assert context["sha256"]
     copied = (
         tmp_path / "projects" / project.id / "jobs" / stored.id / "inputs" / "context_video.mp4"
     ).read_bytes()
-    assert copied == b"submit-source"
+    assert copied == (b"tail" if provider == "tela" else b"submit-source")
     assert "context_video" not in stored.params["image_keys"]
 
     from app.core.projects.models import ShotStatus
@@ -242,6 +253,6 @@ async def test_submit_puts_context_bytes_on_the_job_and_stops_when_unreadable(
     save_shot(blocked)
     path.unlink()
     with pytest.raises(HTTPException) as error:
-        await api.submit_shot_endpoint(second.id, svc=_Service(), options=None)
+        await api.submit_shot_endpoint(second.id, svc=_Service(), options=options)
     assert error.value.status_code == 400
     assert load_shot(project.id, second.id).video_context.source_shot_id == first.id

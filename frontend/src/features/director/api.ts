@@ -485,8 +485,9 @@ export interface VideoContextStatus {
   resolution: { width: number; height: number } | null;
 }
 
-export async function getVideoContextStatus(shotId: string): Promise<VideoContextStatus> {
-  const res = await fetch(`/api/shots/${shotId}/video-context`);
+export async function getVideoContextStatus(shotId: string, provider?: "local" | "tela"): Promise<VideoContextStatus> {
+  const query = provider ? `?provider=${provider}` : "";
+  const res = await fetch(`/api/shots/${shotId}/video-context${query}`);
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();
 }
@@ -494,8 +495,10 @@ export async function getVideoContextStatus(shotId: string): Promise<VideoContex
 export async function saveVideoContext(
   shotId: string,
   body: VideoContextSave,
+  provider?: "local" | "tela",
 ): Promise<{ shot_id: string; video_context: ShotVideoContext }> {
-  const res = await fetch(`/api/shots/${shotId}/video-context`, {
+  const query = provider ? `?provider=${provider}` : "";
+  const res = await fetch(`/api/shots/${shotId}/video-context${query}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

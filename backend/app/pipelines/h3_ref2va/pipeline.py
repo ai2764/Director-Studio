@@ -16,6 +16,7 @@ from ...core.h3.prompt import (
 )
 from ...core.library.audio import probe_audio
 from ...core.schemas import ComfyImageRef, JobRecord
+from ...integrations.tela import TELA_MOTION_CONTEXT, tela_endpoint, validate_tela_params
 from ...workflow_profiles.h3 import (
     H3ProfileStore,
     ResolvedH3Profile,
@@ -26,6 +27,8 @@ from ...workflow_profiles.h3 import (
 )
 from ..base import Pipeline
 from . import workflow
+
+PROVIDER_ADAPTERS = {"local": "comfy_mcp", "mcp": "comfy_mcp", "minimax": "h3_api", "tela": "tela"}
 
 
 class H3Ref2VaPipeline(Pipeline):
@@ -38,25 +41,25 @@ class H3Ref2VaPipeline(Pipeline):
 
     @property
     def execution_adapter_id(self) -> str:
-        return {
-            "local": "comfy_mcp",
-            "mcp": "comfy_mcp",
-            "minimax": "h3_api",
-        }[self._provider_name()]
+        return self._adapter_for_provider(settings.h3_provider or "local")
 
     def execution_adapter_id_for_job(self, job: JobRecord) -> str:
-        provider = str((job.params or {}).get("h3_provider") or "").strip().lower()
-        if provider:
-            if provider not in {"local", "mcp", "minimax"}:
-                raise ValueError(f"Unsupported H3 provider: {provider}")
-            if provider in {"local", "mcp"}:
-                return "comfy_mcp"
-            return "h3_api"
-        return self.execution_adapter_id
+        provider = (job.params or {}).get("h3_provider")
+        return self._adapter_for_provider(provider) if provider else self.execution_adapter_id
 
     def prepare_job_submission(self, job: JobRecord) -> None:
         """Snapshot local workflow state before the job can enter the queue."""
-        if self.execution_adapter_id_for_job(job) == "h3_api":
+        adapter = self.execution_adapter_id_for_job(job)
+        if adapter == "tela":
+            params = job.params or {}
+            context = params.get("video_context_source") or {}
+            endpoint = params.get("tela_base_url") or tela_endpoint(
+                motion=context.get("reference_kind") == TELA_MOTION_CONTEXT,
+            )
+            validate_tela_params(params)
+            job.params = {**params, "h3_provider": "tela", "tela_base_url": endpoint}
+            return
+        if adapter == "h3_api":
             return
         if bool((job.params or {}).get("h3_profile_test")):
             profile = H3ProfileStore().snapshot_import_for_job(job)
@@ -131,11 +134,11 @@ class H3Ref2VaPipeline(Pipeline):
         return profile
 
     @staticmethod
-    def _provider_name() -> str:
-        provider = str(settings.h3_provider or "local").strip().lower()
-        if provider not in {"local", "mcp", "minimax"}:
+    def _adapter_for_provider(provider: str) -> str:
+        normalized = provider.strip().lower()
+        if normalized not in PROVIDER_ADAPTERS:
             raise ValueError(f"Unsupported H3 provider: {provider}")
-        return provider
+        return PROVIDER_ADAPTERS[normalized]
 
     @property
     def output_labels(self) -> dict[str, str]:

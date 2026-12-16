@@ -6,11 +6,14 @@ import hashlib
 import json
 import shutil
 import subprocess
+import tempfile
 import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from ...config import settings
+from ...integrations.tela import TELA_HISTORY_FRAMES, TELA_MOTION_CONTEXT, tela_generation_frames
+from ..h3.frames import FPS
 from ..jobs.store import job_dir, load_job
 from ..schemas import JobStatus
 from .models import Project, Shot, ShotVideoContext
@@ -48,35 +51,36 @@ class ResolvedVideoContext:
 
 
 def configure_video_context(
-    project_id: str, shot_id: str, config: ShotVideoContext
+    project_id: str, shot_id: str, config: ShotVideoContext, *, provider: str | None = None,
 ) -> dict:
     """Validate and store continuation settings. Failures leave the shot unchanged."""
     project = load_project(project_id)
     shot = load_shot(project_id, shot_id)
     if project is None or shot is None or shot.project_id != project_id:
         raise VideoContextError("Shot not found")
-    prepared = prepare_video_context(project, shot, config)
+    prepared = prepare_video_context(project, shot, config, provider=provider)
     saved = shot.model_copy(update={"video_context": prepared})
     save_shot(saved)
-    status = video_context_status(saved)
+    status = video_context_status(saved, provider=provider)
     return {"shot_id": shot.id, "video_context": prepared.model_dump(),
             "state": status["state"], "ready": status["ready"]}
 
 
 def prepare_video_context(project: Project, shot: Shot, config: ShotVideoContext, *,
-                          source_shots: dict[str, Shot] | None = None) -> ShotVideoContext:
+                          source_shots: dict[str, Shot] | None = None,
+                          provider: str | None = None) -> ShotVideoContext:
     """Validate a plan without writing; batches can include unpublished sources."""
     prepared = _prepare_config(project, shot, config, source_shots=source_shots)
     if prepared.mode != "off":
         try:
-            _runtime_options(prepared)
+            _runtime_options(prepared, provider=provider)
         except ValueError as exc:
             raise VideoContextError(str(exc)) from exc
     return prepared
 
 
 def resolve_video_context(
-    shot: Shot, *, width: int, height: int
+    shot: Shot, *, width: int, height: int, provider: str = "local",
 ) -> ResolvedVideoContext | None:
     """Read the configured source once and freeze its bytes and provenance."""
     config = shot.video_context
@@ -95,6 +99,27 @@ def resolve_video_context(
         record = None
         source_job_id = job.id
         source_shot_id = source_shot.id
+    if provider == "tela":
+        media = probe_video(path)
+        if config.mode == "previous_shot" and (width, height) != (media.width, media.height):
+            raise VideoContextError(
+                f"Shot continuation requires the source resolution {media.width}×{media.height}"
+            )
+        _require_compatible_frame(media, width=width, height=height)
+        tail = _tela_tail(path, media, width=width, height=height)
+        return ResolvedVideoContext("context-tail.mp4", tail, {
+            "mode": config.mode,
+            "source_job_id": source_job_id,
+            "source_shot_id": source_shot_id,
+            "source_output_key": output_key,
+            "upload_id": None if record is None else record["upload_id"],
+            "media": asdict(media),
+            "context_frames": TELA_HISTORY_FRAMES,
+            "carry_audio": False,
+            "workflow_owns_context": True,
+            "reference_kind": TELA_MOTION_CONTEXT,
+        })
+    if config.mode == "previous_shot":
         from ...workflow_profiles.h3.store import resolve_active_h3_profile
         profile = resolve_active_h3_profile()
         if profile.mapping.native_latent_context is not None:
@@ -151,13 +176,48 @@ def resolve_video_context(
     return ResolvedVideoContext(filename=path.name, data=data, provenance=provenance)
 
 
+def _tela_tail(path: Path, media: MediaInfo, *, width: int, height: int) -> bytes:
+    seconds = TELA_HISTORY_FRAMES / FPS
+    if media.duration_s + 0.001 < seconds:
+        raise VideoContextError("Source video is shorter than the 22-frame Tela Motion Context window")
+    binary = shutil.which("ffmpeg")
+    if not binary:
+        raise VideoContextError("ffmpeg is required to extract the Tela Motion Context clip")
+    filters = (
+        f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS},"
+        "tpad=stop_mode=clone:stop=1"
+    )
+    with tempfile.TemporaryDirectory(prefix="ds-tela-tail-") as folder:
+        output = Path(folder) / "tail.mp4"
+        try:
+            subprocess.run(
+                [
+                    binary, "-nostdin", "-v", "error", "-ss", f"{max(0, media.duration_s - seconds):.9f}",
+                    "-i", str(path), "-map", "0:v:0", "-an", "-vf", filters,
+                    "-frames:v", str(TELA_HISTORY_FRAMES), "-c:v", "libx264", "-pix_fmt", "yuv420p", str(output),
+                ],
+                check=True, capture_output=True, timeout=60,
+            )
+            if probe_video(output).duration_s + 0.001 < seconds:
+                raise VideoContextError("Source has too few video frames for Tela Motion Context")
+            return output.read_bytes()
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise VideoContextError("Unable to extract the source video tail for Tela") from exc
+
+
 def submission_video_context(
-    shot: Shot, *, width: int, height: int, delivered_frames: int | None = None
+    shot: Shot, *, width: int, height: int, delivered_frames: int | None = None, provider: str = "local",
 ) -> dict | None:
     """Params and bytes for the canonical H3 submit. Disabled experiments add nothing."""
     if not settings.video_context_enabled:
         return None
-    resolved = resolve_video_context(shot, width=width, height=height)
+    if provider == "tela" and shot.video_context and shot.video_context.mode != "off" and delivered_frames is not None:
+        try:
+            tela_generation_frames(delivered_frames, motion=True)
+        except ValueError as exc:
+            raise VideoContextError(str(exc)) from exc
+    resolved = resolve_video_context(shot, width=width, height=height, provider=provider)
     if resolved is None:
         return None
     if delivered_frames is not None and not resolved.provenance.get('workflow_owns_context'):
@@ -227,7 +287,7 @@ def video_context_prompt_is_stale(shot: Shot) -> bool:
     return stored != video_context_prompt_signature(shot)
 
 
-def video_context_status(shot: Shot) -> dict:
+def video_context_status(shot: Shot, *, provider: str | None = None) -> dict:
     """Resolved source and block reasons for status reads. Paths stay private."""
     config = shot.video_context
     if config is None or config.mode == "off":
@@ -245,7 +305,7 @@ def video_context_status(shot: Shot) -> dict:
     source_job_id = config.source_job_id
     runtime = {"context_frames": config.context_frames or 22, "carry_audio": bool(config.carry_audio)}
     try:
-        runtime = _runtime_options(config)
+        runtime = _runtime_options(config, provider=provider)
     except ValueError as exc:
         blocked.append(str(exc))
         state = "blocked"
@@ -295,7 +355,9 @@ def video_context_resolution(shot: Shot) -> dict | None:
     return {"width": media.width, "height": media.height}
 
 
-def _runtime_options(config):
+def _runtime_options(config, *, provider: str | None = None):
+    if (provider or settings.h3_provider).strip().lower() == "tela":
+        return {"context_frames": TELA_HISTORY_FRAMES, "carry_audio": False}
     from ...pipelines.h3_ref2va.video_context import context_runtime_options
     from ...workflow_profiles.h3.store import resolve_active_h3_profile
     return context_runtime_options(config, resolve_active_h3_profile())

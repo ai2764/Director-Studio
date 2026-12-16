@@ -2295,8 +2295,22 @@ def test_approve_shot_and_submit_h3(client, api_env, monkeypatch, edit_during_st
     assert keys[0].startswith("ref_")
 
 
-def test_h3_provider_status_reports_api_availability(client, monkeypatch):
+@pytest.mark.parametrize(
+    "base_url,motion_url,enabled,standalone,motion",
+    [
+        ("", "", False, False, False),
+        ("http://tela.test", "http://motion.test", False, True, False),
+        ("", "http://motion.test", True, False, True),
+        ("http://tela.test", "http://motion.test", True, True, True),
+    ],
+)
+def test_h3_provider_status_reports_api_availability(
+    client, monkeypatch, base_url, motion_url, enabled, standalone, motion,
+):
     monkeypatch.setattr(settings, "h3_provider", "local")
+    monkeypatch.setattr(settings, "h3_tela_base_url", base_url)
+    monkeypatch.setattr(settings, "h3_tela_motion_base_url", motion_url)
+    monkeypatch.setattr(settings, "video_context_enabled", enabled)
     monkeypatch.setattr(settings, "h3_minimax_api_key", "configured-key")
     monkeypatch.setattr(settings, "h3_minimax_resolution", "768P")
 
@@ -2305,6 +2319,8 @@ def test_h3_provider_status_reports_api_availability(client, monkeypatch):
     assert response.status_code == 200, response.text
     assert response.json() == {
         "default_provider": "local",
+        "tela_configured": standalone,
+        "tela_motion_configured": motion,
         "minimax_configured": True,
         "minimax_resolution": "768P",
     }

@@ -255,7 +255,11 @@ describe("ProductionPage prompt refresh", () => {
     expect(submitShot).not.toHaveBeenCalled();
   });
 
-  it("submits the selected H3 provider for one Production run", async () => {
+  it.each(["minimax", "tela"] as const)("submits the %s provider for one Production run", async (provider) => {
+    getH3ProviderStatusMock.mockResolvedValue({
+      default_provider: "local", minimax_configured: true, minimax_resolution: "768P",
+      tela_configured: true, tela_motion_configured: true,
+    });
     const ready = {
       ...shot(generatedPrompt),
       refs: [
@@ -284,19 +288,19 @@ describe("ProductionPage prompt refresh", () => {
       outputs: {},
       input_previews: {},
       pipeline_id: "h3_ref2va",
-      h3_provider: "minimax",
+      h3_provider: provider,
     });
 
     render(<ProductionPage active />);
     fireEvent.click(await screen.findByText("Corridor walk-in"));
     fireEvent.click(screen.getByRole("tab", { name: "Run H3" }));
     fireEvent.change(screen.getByRole("combobox", { name: "H3 provider" }), {
-      target: { value: "minimax" },
+      target: { value: provider },
     });
     fireEvent.click(screen.getByRole("button", { name: "Submit H3" }));
 
     await waitFor(() => {
-      expect(submitShot).toHaveBeenCalledWith("sht_1", "minimax", undefined);
+      expect(submitShot).toHaveBeenCalledWith("sht_1", provider, undefined);
     });
   });
 
