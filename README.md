@@ -207,12 +207,18 @@ For a first shot, put only `DS_H3_TELA_BASE_URL` in the `.env` beside the Portab
 
 ```dotenv
 DS_H3_TELA_BASE_URL=http://127.0.0.1:8765
+# Set false to keep the server warm between renders.
+DS_H3_TELA_AUTO_FREE=true
 # Optional Motion Context extension
 # DS_H3_TELA_MOTION_BASE_URL=http://127.0.0.1:8766
 # DS_VIDEO_CONTEXT_ENABLED=true
 # Optional initial provider. Select the provider per run in the app.
 # DS_H3_PROVIDER=tela
 ```
+
+After a completed or failed remote task, Studio checks the original server’s queue and requests `POST /free` only when both queue counters are zero. Successful downloads are collected first. Unsupported cleanup does not invalidate the video. Set `DS_H3_TELA_AUTO_FREE=false` to opt out, especially on shared servers. Stopping local monitoring does not mean the server has stopped rendering.
+
+**Compatibility.** [Issue #54](https://github.com/ai2764/Director-Studio/issues/54) reports standard generation working on v0.5.20. The v0.5.23 multipart parser treats `audio` as an input file, so Studio uses the default audio mode for image-only jobs. The Motion Context preview was tested separately with a custom build based on v0.4.27. Stock releases with that version number do not imply support for the patch.
 
 Select **Tela** in Production or Shot Workspace. For Motion Context, select a completed earlier shot or upload a source video in Continuity. JSON Production supports standalone Tela shots. The motion endpoint must implement `motion_context_frames`, even if its version string matches an upstream build. Director Studio takes the last 22 source frames, submits them as the video reference, and removes the history and any frame-grid padding from the returned MP4 and its audio. FFmpeg and FFprobe are required for continuation.
 

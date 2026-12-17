@@ -119,12 +119,15 @@ class TelaClient:
             "prompt": params["prompt"],
             "size": f"{params.get('width', 864)}x{params.get('height', 480)}",
             "frames": str(tela_generation_frames(int(params["frames"]), motion=motion)),
-            "audio": "generate",
             "sampler": "lcm",
             "steps": "6",
             "cfg": "1",
         }
         if motion:
+            # Our patched Motion Context server accepts audio as a mode. Standard
+            # Tela 0.5.23 parses multipart audio as a file. Image-only requests
+            # already generate audio by default.
+            fields["audio"] = "generate"
             fields["motion_context_frames"] = str(TELA_HISTORY_FRAMES)
         if params.get("seed") is not None:
             fields["seed"] = str(params["seed"])
@@ -142,6 +145,17 @@ class TelaClient:
         if not isinstance(task_id, str) or not task_id:
             raise ValueError("Tela returned no task ID. Check the server before resubmitting.")
         return task_id
+
+    async def free_if_idle(self) -> bool:
+        """Only release the exact server that completed this job, never a queued one."""
+        health = (await self.request("GET", "/health", timeout=5)).json()
+        counts = [health.get(k) for k in ("jobs_in_progress", "jobs_queued")]
+        if any(type(n) is not int or n != 0 for n in counts):
+            return False
+        reply = await self.request("POST", "/free", timeout=15)
+        if reply.json().get("ok") is not True:
+            raise ValueError("Tela did not confirm VRAM release")
+        return True
 
     async def get_video(self, task_id: str) -> dict[str, Any]:
         return (await self.request("GET", f"/v1/videos/{quote(task_id, safe='')}")).json()

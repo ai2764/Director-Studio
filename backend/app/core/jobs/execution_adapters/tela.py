@@ -94,10 +94,21 @@ class TelaExecutionAdapter(H3ApiExecutionAdapter):
                 job.params = {**job.params, "tela_task": task}
                 store.save_job(job)
             state = task.get("status")
-            if state == "completed":
+            if state in {"completed", "failed"}:
+                try:
+                    if state == "failed":
+                        raise ValueError(f"Tela generation failed: {task.get('error')}")
+                    if cancel_event.is_set():
+                        raise asyncio.CancelledError
+                    video = await client.download_video(task_id)
+                finally:
+                    if settings.h3_tela_auto_free and not job.params.get("managed_tela"):
+                        try:
+                            if not await client.free_if_idle():
+                                logger.info("Skipped Tela release for job %s (busy or unknown queue)", job.id)
+                        except Exception:
+                            logger.warning("Could not release Tela VRAM for job %s", job.id, exc_info=True)
                 break
-            if state == "failed":
-                raise ValueError(f"Tela generation failed: {task.get('error')}")
             if state not in {"queued", "in_progress"}:
                 raise ValueError(f"Unknown Tela task status: {state}")
             if time.monotonic() >= deadline:
@@ -108,7 +119,6 @@ class TelaExecutionAdapter(H3ApiExecutionAdapter):
                 pass
         if cancel_event.is_set():
             raise asyncio.CancelledError
-        video = await client.download_video(task_id)
         context = job.params.get("video_context_source") or {}
         if context.get("reference_kind") == TELA_MOTION_CONTEXT:
             video = await asyncio.to_thread(trim_tela_continuation, video, int(job.params["frames"]))
