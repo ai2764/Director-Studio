@@ -116,10 +116,10 @@ export function LibraryPage({
       actions={
         projectId ? (
           <>
-            {lockedKind && !mobile && !importOwnedByParent ? (
+            {lockedKind && !importOwnedByParent ? (
               <button
                 type="button"
-                className="asset-import-button"
+                className="btn secondary"
                 aria-label={`Import ${kindLabel}`}
                 title={`Import ${kindLabel}`}
                 onClick={() => setShowImport(true)}
@@ -141,24 +141,6 @@ export function LibraryPage({
       className={`library-page${mobile ? " mobile-library-page" : ""}`}
     >
       {error ? <div className="banner error">{error}</div> : null}
-
-      {lockedKind && mobile && projectId && !importOwnedByParent ? (
-        <div className="mobile-library-toolbar">
-          <span>{assets.length} in this category</span>
-          <div>
-            <button
-              type="button"
-              className="asset-import-button"
-              aria-label={`Import ${kindLabel}`}
-              title={`Import ${kindLabel}`}
-              onClick={() => setShowImport(true)}
-            >
-              <StudioIcon name="upload" /><span>Import</span>
-            </button>
-            <button type="button" className="btn secondary sm" onClick={refresh}><StudioIcon name="refresh" />Refresh</button>
-          </div>
-        </div>
-      ) : null}
 
       {projectId && <div className="library-search-row"><label className="library-search"><StudioIcon name="search" />
         <input type="search" aria-label="Search assets" placeholder="Search names and descriptions" value={query} onChange={(event) => setQuery(event.target.value)} />

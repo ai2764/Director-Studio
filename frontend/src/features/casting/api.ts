@@ -1,4 +1,5 @@
 import { parseError } from "../../shared/api/client";
+import { notifyLibraryChanged } from "../library/libraryChanges";
 import type { JobStatus, OutputSlot } from "../../shared/api/types";
 
 export type { JobStatus, OutputSlot };
@@ -104,7 +105,9 @@ export async function saveJob(
     body: JSON.stringify(body || {}),
   });
   if (!res.ok) throw new Error(await parseError(res));
-  return res.json();
+  const asset = await res.json();
+  notifyLibraryChanged();
+  return asset;
 }
 
 export async function listActors(projectId?: string | null): Promise<ActorRecord[]> {
