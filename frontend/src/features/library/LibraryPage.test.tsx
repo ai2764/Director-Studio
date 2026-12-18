@@ -120,6 +120,13 @@ describe("LibraryPage Voices", () => {
     expect(screen.getByLabelText("Description")).toBeTruthy();
   });
 
+  it("shows one import and refresh action on mobile Voices", async () => {
+    render(<LibraryPage lockedKind="voices" mobile />);
+    await screen.findByText("Voice sample");
+    expect(screen.getByRole("button", { name: "Import Voices" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
+  });
+
   it("does not duplicate import inside a locked category page", () => {
     render(<LibraryPage lockedKind="actors" mobile importOwnedByParent />);
 

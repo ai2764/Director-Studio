@@ -3756,6 +3756,21 @@ select {
   line-height: 1.4;
 }
 
+.mobile-asset-workspace .library-page .page-shell-header {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.mobile-asset-workspace .mobile-workflow-surface .input-panel {
+  border-right: 0;
+  background: var(--bg-panel);
+}
+
+.mobile-asset-workspace .asset-workflow-toolbar {
+  flex-wrap: wrap;
+  padding-inline: 0;
+}
+
 .mobile-workflow-surface {
   overflow: hidden;
   border-radius: 0.9rem;
