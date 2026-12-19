@@ -164,14 +164,14 @@
     }
   },
   "ffmpeg": {
-    "version": "8.1",
+    "version": "n8.1.4-43-gfc652537fd",
     "license": "GPL-3.0-or-later",
     "build": "FFmpeg-Builds GPL",
-    "source": "https://github.com/FFmpeg/FFmpeg/tree/n8.1",
+    "source": "https://github.com/FFmpeg/FFmpeg/tree/fc652537fd46691a7f29c9dcd2de4aaca45cec6f",
     "build_scripts": "https://github.com/FFmpeg-Builds/FFmpeg-Builds",
     "linux-x86_64": {
-      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-linux64-gpl-8.1.tar.xz",
-      "sha256": "4702e2d17d49c37f30fd92e3783d81ab34cdd2d9a861c59e84402b9528a9b633",
+      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-19-13-21/ffmpeg-n8.1.4-43-gfc652537fd-linux64-gpl-8.1.tar.xz",
+      "sha256": "7148feebc565bc7d50d7e20323a8246de80da9c17547f70e0d7061dc081ea883",
       "strip_components": 1,
       "include": [
         "bin/ffmpeg",
@@ -180,8 +180,8 @@
       ]
     },
     "windows-x64": {
-      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-8.1.zip",
-      "sha256": "0d996114ae5356c736747496408f608ef006ac30d779abf46e06a2c0ba586a27",
+      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-19-13-21/ffmpeg-n8.1.4-43-gfc652537fd-win64-gpl-8.1.zip",
+      "sha256": "d0369dcb8b6aa43ca2cc98f3410a4c2d8c239931ebc34127e86d6370a0526838",
       "strip_components": 1,
       "include": [
         "bin/ffmpeg.exe",
