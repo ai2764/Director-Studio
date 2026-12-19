@@ -7,9 +7,13 @@ from pathlib import Path
 import subprocess
 
 
+def source_hash(path):
+    # Pinned text inputs use the LF line endings stored in Git.
+    return hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def available(repo, pin, expected):
-    if any(hashlib.sha256(Path(f).read_bytes().replace(b"\r\n", b"\n")).hexdigest() != digest
-           for f, digest in pin["sources"].items()):
+    if any(source_hash(f) != digest for f, digest in pin["sources"].items()):
         return False
     url = f"repos/{repo}/actions/runs/{pin['run']}"
     run = json.loads(subprocess.check_output(["gh", "api", url]))

@@ -68,6 +68,10 @@ jobs:
         run: |
           npm ci
           npm run build
+      - name: Test setup, Studio navigation and appearance
+        if: runner.os == 'Linux'
+        working-directory: frontend
+        run: npm test -- src/app/App.test.tsx src/features/first-shot/FirstShot.test.tsx src/shared/ThemeToggle.test.tsx src/shared/styles.test.mjs
       - name: Prepare packaging tools
         run: python -m pip install uv pip-licenses zstandard
       - name: Stage Studio, ComfyUI and pinned dependencies

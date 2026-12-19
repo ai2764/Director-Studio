@@ -2015,13 +2015,13 @@ h2 {
 .director-shots-panel .banner.error {
   background: color-mix(in srgb, var(--danger) 10%, var(--night-canvas, #f0e8dc));
   border-color: color-mix(in srgb, var(--danger) 48%, var(--border));
-  color: var(--night-error, #743a34);
+  color: #743a34;
 }
 
 .director-shots-panel .status-chip.status-failed,
 .director-shots-panel .status-chip.status-blocked {
   border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
-  color: var(--night-error, #743a34);
+  color: #743a34;
 }
 
 .banner.ok {
@@ -5589,7 +5589,7 @@ select {
 .app .production-page .banner.error {
   background: color-mix(in srgb, var(--danger) 12%, var(--bg-panel));
   border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
-  color: var(--night-error, #743a34);
+  color: #743a34;
 }
 
 .app .production-page .status-chip.status-approved,
@@ -5601,7 +5601,7 @@ select {
 .app .production-page .status-chip.status-failed,
 .app .production-page .status-chip.status-blocked {
   border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
-  color: var(--night-error, #743a34);
+  color: #743a34;
 }
 
 .production-submit-actions {

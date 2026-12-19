@@ -83,3 +83,7 @@ button.appearance-toggle:focus-visible { outline: 3px solid var(--accent); outli
 }
 :root[data-appearance="dark"] .fs-page :is(p[role=alert], [data-state=conflict]) { color: var(--danger); }
 :root[data-appearance="dark"] .fs-page .fs-success { color: var(--ok); }
+:root[data-appearance="dark"] :is(.director-shots-panel, .app .production-page)
+  :is(.banner.error, .status-chip.status-failed, .status-chip.status-blocked) { color: var(--danger); }
+:root[data-appearance="dark"] .app .production-page
+  :is(.status-chip.status-approved, .status-chip.status-succeeded) { color: var(--ok); }
