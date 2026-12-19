@@ -1,3 +1,6 @@
 *.sh text eol=lf
 *.command text eol=lf
 scripts/git-hooks/pre-commit text eol=lf
+installer/firstshot/ci/*.patch text eol=lf -whitespace
+installer/firstshot/linux/* text eol=lf
+installer/firstshot/linux/bin/* text eol=lf

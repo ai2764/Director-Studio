@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd -- "$(dirname -- "$0")"
+test "$(uname -sm)" = "Linux x86_64" || { echo 'Requires Linux x86_64.' >&2; exit 1; }
+mode=${1:-install}
+case "$mode" in install|--no-open|--verify-only) ;; *) echo 'Use --verify-only to check local files or --no-open to install without launching.' >&2;exit 2;; esac
+target=${DS_INSTALL_DIR:-"$HOME/Director Studio"}
+url=https://github.com/ai2764/Director-Studio/releases/download/installer-v3.8.4
+parts=()
+work=""
+cleanup(){ if [[ -n "$work" && -d "$work" ]];then rm -rf -- "$work";fi; }
+trap cleanup EXIT
+if [[ "$mode" != --verify-only ]]; then
+    [[ "$target" == /* && ! -e "$target" && ! -L "$target" ]] || { echo 'Choose an unused absolute path with DS_INSTALL_DIR. Existing installations can be opened with launch.sh.' >&2;exit 1; }
+    parent=$(dirname -- "$target")
+    mkdir -p -- "$parent"
+    work=$(mktemp -d -- "$parent/.ds-setup.XXXXXXXX")
+    [[ $(stat -c %a "$work") == 700 ]] || { echo 'Please choose a Linux filesystem with private permissions.' >&2; exit 1; }
+fi
+while read -r hash name;do
+    file="$PWD/$name"
+    if [[ ! -f "$file" ]];then
+        [[ "$mode" != --verify-only ]] || { echo "Missing $name" >&2;exit 1; }
+        file="$work/$name"
+        curl --proto '=https' --proto-redir '=https' --retry 3 -fL "$url/$name" -o "$file"
+    fi
+    echo "Checking $name"
+    got=$(sha256sum < "$file")
+    [[ ${got%% *} == "$hash" ]] || { echo "Download $name again. Checksum mismatch." >&2; exit 1; }
+    parts+=("$file")
+done <<'CHECKSUMS'
+PART_HASHES
+CHECKSUMS
+[[ "$mode" != --verify-only ]] || exit 0
+echo "Installing Director Studio in $target"
+mkdir "$work/app"
+cat -- "${parts[@]}" | tar --no-same-owner -xzf - -C "$work/app"
+mv -nT -- "$work/app" "$target"
+[[ ! -d "$work/app" ]] || { echo 'Installation directory already exists.' >&2;exit 1; }
+echo "Open $target/launch.sh to start, or $target/stop.sh to stop."
+if [[ "$mode" == install ]]; then "$target/launch.sh";fi

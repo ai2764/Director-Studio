@@ -83,6 +83,11 @@ class Settings(BaseSettings):
     llm_provider: Literal[
         "ollama", "lm-studio", "llama-swap", "openai-compatible"
     ] = "ollama"
+    first_shot_external_model: str = ""
+    first_shot_tela: bool = True
+    first_shot_vision_key: str | None = None
+    first_shot_external_comfy: bool = False
+    first_shot_llm_root: Path | None = None
     llm_base_url: str = ""
     llm_api_key: str | None = None
     llm_timeout_sec: float = 600.0

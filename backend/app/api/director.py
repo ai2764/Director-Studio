@@ -91,7 +91,7 @@ async def get_model(provider: LLMProvider = Depends(get_llm_provider)) -> dict:
         available = []
         reachable = False
     selected = str(status.get("model") or "").strip()
-    if reachable and available and selected not in available:
+    if not settings.first_shot_external_model and reachable and available and selected not in available:
         provider.select_model(available[0], persist=True)
         status = provider.model_status()
     return {

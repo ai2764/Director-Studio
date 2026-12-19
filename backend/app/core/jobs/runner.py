@@ -290,6 +290,11 @@ def _fail_job_preparation(job: JobRecord, exc: Exception) -> None:
 async def _recover_interrupted_job(job: JobRecord) -> bool:
     pipeline = get_pipeline(job.pipeline_id)
     adapter = _execution_adapters.resolve(pipeline, job=job)
+    if job.params.get("managed_tela") and job.params.get("json_shot_id") and job.project_id:
+        from ...api.first_shot import _recover_saved_video
+        _recover_saved_video(job, interrupted=True)
+        if job.status == JobStatus.succeeded:
+            return True
     if _submission_id(adapter, job):
         await resume_pipeline_job(job)
         logger.info("resumed submitted job %s (%s)", job.id, job.pipeline_id)

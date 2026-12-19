@@ -2013,7 +2013,7 @@ h2 {
 }
 
 .director-shots-panel .banner.error {
-  background: color-mix(in srgb, var(--danger) 10%, #f0e8dc);
+  background: color-mix(in srgb, var(--danger) 10%, var(--night-canvas, #f0e8dc));
   border-color: color-mix(in srgb, var(--danger) 48%, var(--border));
   color: #743a34;
 }
@@ -4038,7 +4038,7 @@ select {
   max-height: min(52vh, 32rem);
   overflow-y: auto;
   border: 1px solid var(--border);
-  background: #f0e8dc;
+  background: var(--night-canvas, #f0e8dc);
   color: var(--text);
 }
 
@@ -6011,7 +6011,7 @@ select {
   gap: 1.15rem;
   padding: 0.58rem 1rem;
   border-block: 1px solid var(--border);
-  background: color-mix(in srgb, #f0e8dc 84%, var(--bg-elev));
+  background: color-mix(in srgb, var(--night-canvas, #f0e8dc) 84%, var(--bg-elev));
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -6058,7 +6058,7 @@ select {
   margin: 0 auto;
   border: 1px solid color-mix(in srgb, var(--border-strong) 70%, var(--border));
   border-radius: 3px;
-  background: #f0e8dc;
+  background: var(--night-canvas, #f0e8dc);
   box-shadow: 0 14px 30px rgba(72, 56, 44, 0.12);
   overflow: hidden;
 }
@@ -6069,7 +6069,7 @@ select {
   margin: 0;
   padding: 0.8rem clamp(1rem, 3vw, 1.8rem);
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, #f0e8dc 86%, var(--bg-elev));
+  background: color-mix(in srgb, var(--night-canvas, #f0e8dc) 86%, var(--bg-elev));
 }
 
 .shot-document-meta > div {
@@ -6178,7 +6178,7 @@ select {
   overflow: hidden;
   border: 1px solid var(--border-strong);
   border-radius: 5px;
-  background: #eee5d8;
+  background: var(--night-canvas, #eee5d8);
   box-shadow: 0 30px 90px rgba(43, 32, 25, 0.34);
 }
 
@@ -6191,7 +6191,7 @@ select {
   border-bottom: 1px solid var(--border-strong);
   background:
     linear-gradient(90deg, rgba(124, 71, 47, 0.12), transparent 42%),
-    color-mix(in srgb, var(--bg-elev) 82%, #eee5d8);
+    color-mix(in srgb, var(--bg-elev) 82%, var(--night-canvas, #eee5d8));
 }
 
 .shot-material-editor-header span,
@@ -6252,7 +6252,7 @@ select {
   overflow-y: auto;
   background:
     linear-gradient(135deg, rgba(124, 71, 47, 0.08), transparent 45%),
-    color-mix(in srgb, var(--bg-panel) 72%, #f5eee4);
+    color-mix(in srgb, var(--bg-panel) 72%, var(--night-panel, #f5eee4));
 }
 
 .shot-material-save-review > div:first-child {
@@ -6277,7 +6277,7 @@ select {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
   border: 1px solid var(--border);
-  background: #f6efe5;
+  background: var(--night-panel, #f6efe5);
 }
 
 .shot-material-save-review dl > div {
@@ -6316,7 +6316,7 @@ select {
   resize: vertical;
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  background: #fffaf2;
+  background: var(--night-panel, #fffaf2);
   color: var(--text);
   line-height: 1.55;
 }
@@ -6352,7 +6352,7 @@ select {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 4px;
-  background: #f6efe5;
+  background: var(--night-panel, #f6efe5);
 }
 
 .shot-material-selected-preview,
@@ -6460,7 +6460,7 @@ select {
   overflow-y: auto;
   padding: 0.95rem 1.25rem 1.25rem;
   border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg-panel) 68%, #f5eee4);
+  background: color-mix(in srgb, var(--bg-panel) 68%, var(--night-panel, #f5eee4));
 }
 
 .shot-material-library-heading {
@@ -6556,7 +6556,7 @@ select {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 4px;
-  background: #f5eee4;
+  background: var(--night-panel, #f5eee4);
 }
 
 .shot-material-library-grid article.selected {
@@ -6715,7 +6715,7 @@ select {
 .shot-document .shot-ref-thumb {
   width: auto;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--bg-elev) 65%, #f0e8dc);
+  background: color-mix(in srgb, var(--bg-elev) 65%, var(--night-canvas, #f0e8dc));
 }
 
 .shot-document .shot-ref-thumb button {
@@ -6912,7 +6912,7 @@ select {
 
 .shot-document .layout-reference-card {
   border-radius: 4px;
-  background: color-mix(in srgb, var(--bg-elev) 62%, #f0e8dc);
+  background: color-mix(in srgb, var(--bg-elev) 62%, var(--night-canvas, #f0e8dc));
 }
 
 .shot-document .layout-reference-body {
@@ -6969,7 +6969,7 @@ select {
 .app input,
 .app textarea,
 .app select {
-  background: #f0e8dc;
+  background: var(--night-canvas, #f0e8dc);
 }
 
 .app .json-production-page input,

@@ -54,18 +54,20 @@ class TelaExecutionAdapter(H3ApiExecutionAdapter):
         try:
             job.status = JobStatus.uploading
             store.save_job(job)
-            client = TelaClient(job.params["tela_base_url"])
-            request = client.video_request(job.params, inputs)
-            if cancel_event.is_set():
-                raise asyncio.CancelledError
-            # A restart from this state must never replay create_video.
-            job.status = JobStatus.running
-            store.save_job(job)
-            task_id = await client.create_video(request)
-            job = store.load_job(job.id) or job
-            job.external_task_id = task_id
-            store.save_job(job)
-            await self._collect(job, pipeline, client, cancel_event)
+            from ....first_run.runtime import worker
+            async with worker(job):
+                client = TelaClient(job.params["tela_base_url"])
+                request = client.video_request(job.params, inputs)
+                if cancel_event.is_set():
+                    raise asyncio.CancelledError
+                # A restart from this state must never replay create_video.
+                job.status = JobStatus.running
+                store.save_job(job)
+                task_id = await client.create_video(request)
+                job = store.load_job(job.id) or job
+                job.external_task_id = task_id
+                store.save_job(job)
+                await self._collect(job, pipeline, client, cancel_event)
         except asyncio.CancelledError:
             self._mark_cancelled(job.id)
         except Exception as exc:
@@ -75,6 +77,8 @@ class TelaExecutionAdapter(H3ApiExecutionAdapter):
 
     async def resume(self, job, pipeline, cancel_event, runtime):
         try:
+            if job.params.get("managed_tela"):
+                raise ValueError("Previous local session ended. Check saved results before starting again.")
             client = TelaClient(job.params["tela_base_url"])
             await self._collect(job, pipeline, client, cancel_event)
         except asyncio.CancelledError:

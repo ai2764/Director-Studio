@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+R=$(cd "$(dirname "$0")/.." && pwd)
+exec "$R/python/bin/python3" -I -B -c 'import sys; from comfy_cli.__main__ import main; sys.argv[0]="comfy"; sys.exit(main())' "$@"

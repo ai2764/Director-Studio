@@ -1,0 +1,374 @@
+diff --git a/native/CMakeLists.txt b/native/CMakeLists.txt
+index 1e7efed..87b7d5d 100644
+--- a/native/CMakeLists.txt
++++ b/native/CMakeLists.txt
+@@ -414,6 +414,7 @@ if(H3_TESTS)
+   add_dependencies(test_engine_options h3-cli)
+   h3_add_test(cpu engine_output_name tests/cpu/engine_output_name.cpp h3_engine)
+   h3_add_test(cpu engine_pack tests/cpu/engine_pack.cpp h3_engine)
++  h3_add_test(cpu engine_motion_context tests/cpu/engine_motion_context.cpp h3_engine)
+   h3_add_test(cpu engine_preview tests/cpu/engine_preview.cpp h3_engine)
+   target_sources(test_engine_preview PRIVATE apps/h3/preview.cpp)
+   h3_add_test(cpu engine_request tests/cpu/engine_request.cpp h3_engine)
+diff --git a/native/apps/h3/main.cpp b/native/apps/h3/main.cpp
+index 4723d1a..35df08f 100644
+--- a/native/apps/h3/main.cpp
++++ b/native/apps/h3/main.cpp
+@@ -559,7 +559,9 @@ void render_clips(const Cli& cli) {
+     return f;
+   };
+ 
+-  const int max_clip_frames = cli.frames <= 0 ? 0 : engine::round_up_frames(cli.frames);
++  const std::vector<std::string_view> option_views(cli.options.begin(), cli.options.end());
++  const bool motion_context = engine::parse(option_views).pack.motion_context_frames > 0;
++  const int max_clip_frames = cli.frames <= 0 || motion_context ? 0 : engine::round_up_frames(cli.frames);
+ 
+   struct InitialMedia { std::vector<engine::Picture> sheets; engine::Pcm sound; engine::Clip first_clip; };
+   auto init_fut = std::async(std::launch::async, [&] {
+@@ -688,7 +690,10 @@ void render_shots(const Cli& cli) {
+     engine.set(delta);
+ 
+     const int eff_frames = sh.frames > 0 ? sh.frames : cli.frames;
+-    const int max_clip_frames = eff_frames <= 0 ? 0 : engine::round_up_frames(eff_frames);
++    std::vector<std::string_view> shot_options(cli.options.begin(), cli.options.end());
++    shot_options.insert(shot_options.end(), delta.begin(), delta.end());
++    const bool motion_context = engine::parse(shot_options).pack.motion_context_frames > 0;
++    const int max_clip_frames = eff_frames <= 0 || motion_context ? 0 : engine::round_up_frames(eff_frames);
+     engine::Clip clip = sh.guide.empty() ? engine::Clip{} : engine::read_clip(sh.guide, max_clip_frames);
+     engine::Pcm sound = sh.audio.empty() ? engine::Pcm{} : engine::read_pcm(sh.audio);
+     std::vector<engine::Picture> pics;
+diff --git a/native/apps/h3/serve.cpp b/native/apps/h3/serve.cpp
+index f41fc38..ebc52e6 100644
+--- a/native/apps/h3/serve.cpp
++++ b/native/apps/h3/serve.cpp
+@@ -237,6 +237,7 @@ RenderResult execute_render(ServerState& st, const RenderJob& job, const Progres
+   ParsedRefs refs;
+   std::vector<std::string> eff_options = st.base_options;
+   int width = job.width, height = job.height;
++  int motion_context_frames = 0;
+   const fs::path out_path(job.out);
+   const int frames = (job.frames == 0 && is_image_output_ext(out_path)) ? 1 : job.frames;
+   engine::VideoEncodeOptions encode = st.video_encode;
+@@ -253,6 +254,7 @@ RenderResult execute_render(ServerState& st, const RenderJob& job, const Progres
+     eff_options.insert(eff_options.end(), job.options.begin(), job.options.end());
+     std::vector<std::string_view> views(eff_options.begin(), eff_options.end());
+     const engine::Options parsed = engine::parse(views);
++    motion_context_frames = parsed.pack.motion_context_frames;
+     if ((!parsed.first_frame.empty() || !parsed.last_frame.empty()) && (!refs.sheets.empty() || !refs.guide.empty()))
+       throw std::runtime_error("first_frame/last_frame cannot be combined with ref images or guide video");
+     if ((!parsed.first_frame.empty() || !parsed.last_frame.empty()) && frames == 1)
+@@ -268,7 +270,7 @@ RenderResult execute_render(ServerState& st, const RenderJob& job, const Progres
+   for (const SheetRef& s : refs.sheets) sheet_imgs.push_back(engine::read_picture(s.path));
+   for (std::size_t i = 0; i < refs.sheets.size(); ++i)
+     sheet_views.push_back({sheet_imgs[i].rgb.data(), sheet_imgs[i].width, sheet_imgs[i].height, refs.sheets[i].mp});
+-  const int max_clip_frames = frames > 0 ? engine::round_up_frames(frames) : 0;
++  const int max_clip_frames = frames > 0 && motion_context_frames == 0 ? engine::round_up_frames(frames) : 0;
+   const engine::Clip clip = refs.guide.empty() ? engine::Clip{} : engine::read_clip(refs.guide, max_clip_frames);
+   const engine::Pcm sound = refs.audio.empty() ? engine::Pcm{} : engine::read_pcm(refs.audio);
+   const double io_in_ms = since_ms(io_in_t0);
+diff --git a/native/apps/h3/serve.h b/native/apps/h3/serve.h
+index 02b6031..5f2605e 100644
+--- a/native/apps/h3/serve.h
++++ b/native/apps/h3/serve.h
+@@ -779,6 +779,7 @@ inline void parse_media_fields(const JsonReader& r, RenderJob& job) {
+     job.options.push_back("keyframe-until=" + std::to_string(v->get<double>()));
+   }
+   r.fwd_str("vram_budget", "a string (e.g. \"8gb\", \"auto\")", job.options);
++  if (auto v = r.opt_int("motion_context_frames", 0, INT_MAX)) job.options.push_back("motion-context-frames=" + std::to_string(*v));
+   if (auto v = r.opt_int("window_frames", 0, INT_MAX)) job.options.push_back("window_frames=" + std::to_string(*v));
+   if (auto v = r.opt_int("window_overlap", 0, INT_MAX)) job.options.push_back("window_overlap=" + std::to_string(*v));
+   r.fwd_str("window_rope", "\"local\" or \"global\"", job.options);
+@@ -841,7 +842,7 @@ inline void apply_model_field(const std::string& model, std::string_view default
+ 
+ inline void parse_form_scalar(const std::string& name, const std::string& val, nlohmann::json& j) {
+   if (name == "n" || name == "width" || name == "height" || name == "frames" || name == "steps" ||
+-      name == "crf" || name == "window_frames" || name == "window_overlap") {
++      name == "crf" || name == "motion_context_frames" || name == "window_frames" || name == "window_overlap") {
+     std::int64_t iv = 0;
+     if (!read_integer(val, iv)) throw BadRequest("'" + name + "' must be an integer", name);
+     j[name] = iv;
+diff --git a/native/src/engine/engine.cpp b/native/src/engine/engine.cpp
+index 9ebe3a9..d52bc25 100644
+--- a/native/src/engine/engine.cpp
++++ b/native/src/engine/engine.cpp
+@@ -868,6 +868,22 @@ void encode_and_pack(h3_engine& e, RenderState& s, h3_outputs& out) {
+       s.keyframes.last = {s.last_frame_pic.rgb.data(), s.last_frame_pic.width, s.last_frame_pic.height, 0.0};
+     }
+   }
++  if (s.eff_pack.motion_context_frames > 0 && s.eff.guide) {
++    const int n = s.eff_pack.motion_context_frames;
++    if (n < 5 || (n - 5) % 17 != 0 || s.eff.guide_frames < n)
++      throw std::runtime_error("motion context requires at least 17k+5 history frames");
++    if (e.options.codec_opsd.is_enabled)
++      throw std::runtime_error("motion context requires full history tokens; disable reference pruning");
++    if (s.eff_pack.audio_mode == AudioMode::forced)
++      throw std::runtime_error("motion context supports audio=generate or none");
++    const std::size_t stride = std::size_t(s.eff.guide_width) * s.eff.guide_height * 3;
++    s.eff.guide += std::size_t(s.eff.guide_frames - n) * stride;
++    s.eff.guide_frames = n;
++    s.eff.audio = nullptr;
++    s.eff.audio_samples = 0;
++    s.eff.audio_rate = 0;
++    s.eff.audio_channels = 0;
++  }
+   prepare_canvas_inputs(e, s);
+   if (!s.eff_pack.pins.empty()) s.keyframes.pinned = input_sheets(s.eff);
+   s.geometry = engine::geometry(s.eff, s.eff_pack, s.keyframes.empty() ? nullptr : &s.keyframes);
+@@ -894,6 +910,8 @@ void encode_and_pack(h3_engine& e, RenderState& s, h3_outputs& out) {
+   const std::size_t eff_budget_bytes = effective_budget_bytes(e);
+   s.wplan = plan_windows(s.geometry.video_t, s.geometry.audio_t, s.geometry.reference_t, e.options.window_frames,
+                          e.options.window_overlap, eff_budget_bytes, s.geometry.height / 16, s.geometry.width / 16);
++  if (s.wplan.is_windowed() && s.eff_pack.motion_context_frames > 0 && s.eff.guide)
++    throw std::runtime_error("motion context requires single-pass generation; increase --window-frames");
+   if (s.wplan.is_windowed() && !e.options.dwd_adapter.empty())
+     throw std::runtime_error("sampler: render_windowed does not support --dwd-adapter; disable --dwd-adapter or increase --window-frames");
+ 
+diff --git a/native/src/engine/geometry.cpp b/native/src/engine/geometry.cpp
+index d00867f..ee0999f 100644
+--- a/native/src/engine/geometry.cpp
++++ b/native/src/engine/geometry.cpp
+@@ -148,7 +148,18 @@ Geometry geometry(const h3_inputs& in, const PackSettings& settings, const Keyfr
+   g.audio_t = (g.frames == 1) ? 0 : int(std::nearbyint(g.frames / k_fps * k_audio_hz));
+ 
+   if (has_guide && g.frames >= 5) {
+-    if (settings.is_remake) {
++    if (settings.motion_context_frames > 0) {
++      const int n = settings.motion_context_frames;
++      if (n < 5 || (n - 5) % 17 != 0) refuse("motion context requires a 17k+5 history window");
++      if (in.guide_frames < n || g.frames <= n) refuse("motion context needs enough history and new frames");
++      if (in.guide_width != g.width || in.guide_height != g.height)
++        refuse("motion context and output dimensions must match");
++      if (settings.is_remake || settings.audio_mode == AudioMode::forced)
++        refuse("motion context requires normal Ref2VA and audio=generate or none");
++      g.guide_frames = n;
++      g.guide_width = g.guide_feed_width = g.width;
++      g.guide_height = g.guide_feed_height = g.height;
++    } else if (settings.is_remake) {
+       g.guide_frames = g.frames;
+       if (settings.has_explicit_guide_megapixels) {
+         if (!std::isfinite(settings.guide_megapixels) || settings.guide_megapixels <= 0)
+diff --git a/native/src/engine/options.cpp b/native/src/engine/options.cpp
+index 5f551da..274fea7 100644
+--- a/native/src/engine/options.cpp
++++ b/native/src/engine/options.cpp
+@@ -365,6 +365,10 @@ bool apply_sampling_option(Options& options, std::string_view key, std::string_v
+     options.steps = number<int>(key, value, value);
+     if (options.steps < 1) fail(key, value, "must be 1 or more");
+     options.pack.knots.clear(), state.has_knots = false, options.has_explicit_knots = true;
++  } else if (key == "motion-context-frames") {
++    const int n = number<int>(key, value, value);
++    if (n != 0 && (n < 5 || (n - 5) % 17 != 0)) fail(key, value, "wanted 0 or a 17k+5 history window");
++    options.pack.motion_context_frames = n;
+   } else if (key == "knots") {
+     options.pack.knots = parse_knots(key, value);
+     options.steps = 0, state.has_knots = true, options.has_explicit_knots = true;
+diff --git a/native/src/engine/pack.cpp b/native/src/engine/pack.cpp
+index 48a6825..1991b76 100644
+--- a/native/src/engine/pack.cpp
++++ b/native/src/engine/pack.cpp
+@@ -466,6 +466,27 @@ h3_inputs inputs_with_keyframe_canvas(const h3_inputs& inputs, const Encoded& e)
+   return out;
+ }
+ 
++std::vector<Keyframe> history_keyframes(const Encoded& e, const Geometry& g, int frames) {
++  const Guide& history = e.guide;
++  if (history.h != g.height / k_latent_pixels || history.w != g.width / k_latent_pixels)
++    fail("motion context latent dimensions do not match the output");
++  std::vector<Keyframe> result;
++  for (const Keyframe& kf : e.keyframes)
++    if (kf.frame_index >= frames) result.push_back(kf);
++  const std::size_t hw = std::size_t(history.h) * history.w;
++  int frame_index = 0;
++  for (int t = 0; t < history.t; ++t) {
++    Keyframe kf{frame_index, std::vector<float>(std::size_t(latent_channels) * hw), 1, history.h, history.w};
++    for (int c = 0; c < latent_channels; ++c)
++      std::copy_n(history.latent.data() + (std::size_t(c) * history.t + t) * hw, hw,
++                  kf.latent.data() + std::size_t(c) * hw);
++    result.push_back(std::move(kf));
++    frame_index += k_frames_per_token[std::size_t(t) % k_frames_per_token.size()];
++  }
++  if (frame_index != frames) fail("motion context latent coverage does not match the history window");
++  return result;
++}
++
+ void init_request_noise(model::Request& r, const Encoded& e, const Geometry& g, AudioMode eff_audio,
+                         const h3_inputs& inputs, const PackSettings& settings, bool allow_cfg) {
+   const std::uint64_t seed = inputs.seed;
+@@ -484,6 +505,17 @@ void init_request_noise(model::Request& r, const Encoded& e, const Geometry& g,
+   } else {
+     r.clean_video.assign(video_floats, 0.f);
+   }
++  if (settings.motion_context_frames > 0 && g.guide_frames > 0) {
++    if (!e.canvas.empty()) fail("motion context cannot be combined with canvas inpainting");
++    const std::size_t hw = std::size_t(r.video_h) * r.video_w;
++    const std::size_t n = std::size_t(e.guide.t) * hw;
++    r.mask_video.assign(video_floats, 1.f);
++    for (int c = 0; c < latent_channels; ++c) {
++      const std::size_t start = std::size_t(c) * r.video_t * hw;
++      std::copy_n(e.guide.latent.data() + std::size_t(c) * n, n, r.clean_video.data() + start);
++      std::fill_n(r.mask_video.data() + start, n, 0.f);
++    }
++  }
+   if (audio_floats > 0) {
+     r.noise_audio = normal(audio_floats, seed, noise_audio_stream);
+     if (eff_audio == AudioMode::forced) {
+@@ -524,7 +556,8 @@ model::Request pack(const Encoded& e, const h3_inputs& inputs, const PackSetting
+ 
+   const std::span<const Sheet> sheets = encoded_sheets(e);
+   const Frame target = frame_of(g.height / k_latent_pixels, g.width / k_latent_pixels);
+-  const bool has_guide = g.guide_frames > 0;
++  const bool has_history = settings.motion_context_frames > 0 && g.guide_frames > 0;
++  const bool has_guide = g.guide_frames > 0 && !has_history;
+   const Frame guide = has_guide ? frame_of(e.guide.h, e.guide.w) : Frame{};
+   const PcrgGuideMasks pcrg = has_guide ? split_pcrg_guide(e.guide, guide) : PcrgGuideMasks{};
+   const AudioMode eff_audio = (g.audio_t <= 0) ? AudioMode::none : settings.audio_mode;
+@@ -537,7 +570,9 @@ model::Request pack(const Encoded& e, const h3_inputs& inputs, const PackSetting
+     augment(guide_rows, settings.visual_aug, seed, cond_video_stream);
+   }
+   const std::vector<std::vector<float>> sheet_rows = build_cond_rows<Sheet>(sheets, settings.visual_aug, seed);
+-  const std::vector<std::vector<float>> kf_rows = build_cond_rows<Keyframe>(e.keyframes, settings.visual_aug, seed);
++  const std::vector<Keyframe> history = has_history ? history_keyframes(e, g, settings.motion_context_frames) : std::vector<Keyframe>{};
++  const std::span<const Keyframe> keyframes = has_history ? std::span<const Keyframe>(history) : std::span<const Keyframe>(e.keyframes);
++  const std::vector<std::vector<float>> kf_rows = build_cond_rows<Keyframe>(keyframes, settings.visual_aug, seed);
+   const std::vector<std::vector<float>> rm_rows = build_refmod_rows(e.refmods, settings.visual_aug, settings.audio_aug, seed);
+   const std::vector<PackedRefMod> packed_rms = pack_refmod_views(e.refmods, rm_rows);
+   std::vector<float> ref_audio_rows;
+@@ -546,9 +581,9 @@ model::Request pack(const Encoded& e, const h3_inputs& inputs, const PackSetting
+     augment(ref_audio_rows, settings.audio_aug, seed, cond_audio_stream);
+   }
+   std::vector<PackedKeyframe> packed_kfs;
+-  packed_kfs.reserve(e.keyframes.size());
+-  for (std::size_t i = 0; i < e.keyframes.size(); ++i)
+-    packed_kfs.push_back({e.keyframes[i].frame_index, e.keyframes[i].t, kf_rows[i]});
++  packed_kfs.reserve(keyframes.size());
++  for (std::size_t i = 0; i < keyframes.size(); ++i)
++    packed_kfs.push_back({keyframes[i].frame_index, keyframes[i].t, kf_rows[i]});
+ 
+   const SequenceSlice base_slice{
+       .prompt_tags = e.prompt.tags,
+@@ -826,6 +861,8 @@ WindowPackContext pack_windows(const Encoded& e, const h3_inputs& inputs, const
+   const Geometry g = geometry(eff_inputs, settings);
+   check_pieces(e, g, settings.audio_mode);
+   check_knots(settings.knots, "pack_windows");
++  if (settings.motion_context_frames > 0 && eff_inputs.guide)
++    fail("motion context requires single-pass generation");
+   if (plan.windows.empty()) fail("pack_windows: empty window plan");
+   if (plan.is_windowed() && inputs.cfg_scale > 1.0f)
+     fail("pack_windows: CFG (--cfg > 1.0) is not supported with windowed MultiDiffusion; use --cfg 1.0 or increase --window-frames");
+diff --git a/native/src/engine/stages.h b/native/src/engine/stages.h
+index 4577235..c041f9b 100644
+--- a/native/src/engine/stages.h
++++ b/native/src/engine/stages.h
+@@ -116,6 +116,7 @@ struct PackSettings {
+   bool is_remake = false;
+   std::vector<int> pins;
+   float keyframe_until = 0.f;
++  int motion_context_frames = 0;
+   float denoise = 1.f;
+   DiffDiffusion diff_diffusion = DiffDiffusion::auto_;
+   bool is_facefix = false;
+diff --git a/native/tests/cpu/engine_motion_context.cpp b/native/tests/cpu/engine_motion_context.cpp
+new file mode 100644
+index 0000000..bef27e5
+--- /dev/null
++++ b/native/tests/cpu/engine_motion_context.cpp
+@@ -0,0 +1,75 @@
++#include "check.h"
++#include "engine/pack.h"
++
++#include <algorithm>
++#include <array>
++
++using namespace h3;
++
++int main() {
++  return check::run("engine_motion_context", [] {
++    engine::PackSettings settings;
++    settings.knots = {1.f, 0.8f, 0.f};
++    settings.audio_mode = engine::AudioMode::none;
++    settings.motion_context_frames = 22;
++    settings.visual_aug = 1.f;
++    h3_inputs input{};
++    std::uint8_t pixel = 0;
++    input.width = input.guide_width = 128;
++    input.height = input.guide_height = 128;
++    input.frames = 56;
++    input.guide = &pixel;
++    input.guide_frames = 22;
++    input.guide_fps = 24;
++    engine::Encoded encoded;
++    encoded.prompt.tags.assign(8, 1);
++    encoded.prompt.states.resize(std::size_t(8) * model::text_dim);
++    encoded.guide.t = 7;
++    encoded.guide.h = encoded.guide.w = 8;
++    encoded.guide.latent.resize(std::size_t(24) * 7 * 8 * 8);
++    for (std::size_t i = 0; i < encoded.guide.latent.size(); ++i)
++      encoded.guide.latent[i] = float(i % 97) * 0.01f;
++    const auto request = engine::pack(encoded, input, settings);
++    std::vector<int> cond_rows;
++    for (const auto& seg : request.layout.segments) {
++      check::require(seg.kind != layout::Kind::ref_img, "history is not a reference-video block");
++      if (seg.kind == layout::Kind::cond) cond_rows.push_back(seg.begin);
++    }
++    check::require(cond_rows.size() == 7, "one condition block per temporal history step");
++    constexpr std::array<int, 7> offsets = {0, 1, 5, 9, 13, 17, 18};
++    const auto& last = request.layout.segments.back();
++    const auto time = [&](int row) { return request.layout.positions[std::size_t(request.layout.engine_row[row]) * 3]; };
++    for (std::size_t i = 0; i < offsets.size(); ++i)
++      check::require(std::abs(time(cond_rows[i]) - time(last.begin) - offsets[i] * 5.0 / 3.0) < 1e-8,
++                     "history coordinates share the target timeline");
++    check::require(request.mask_video.size() == request.clean_video.size(), "history has a denoise mask");
++    const std::size_t hw = 64;
++    for (int c = 0; c < 24; ++c)
++      for (int t = 0; t < request.video_t; ++t)
++        for (std::size_t p = 0; p < hw; ++p) {
++          const auto dst = (std::size_t(c) * request.video_t + t) * hw + p;
++          check::require(request.mask_video[dst] == (t < 7 ? 0.f : 1.f), "only history is frozen");
++          if (t < 7)
++            check::require(request.clean_video[dst] == encoded.guide.latent[(std::size_t(c) * 7 + t) * hw + p],
++                           "history preserves channel-major temporal latents");
++        }
++    input.guide_frames = 294;
++    const auto long_history = engine::pack(encoded, input, settings);
++    check::require(long_history.clean_video == request.clean_video, "packing uses the selected history window length");
++    input.guide_frames = 22;
++    input.frames = 22;
++    check::require(!check::error_of([&] { engine::pack(encoded, input, settings); }).empty(), "reject target without new frames");
++    input.frames = 56;
++    input.guide_width = 256;
++    check::require(!check::error_of([&] { engine::pack(encoded, input, settings); }).empty(), "reject mismatched canvas");
++    input.guide_width = 128;
++    settings.audio_mode = engine::AudioMode::forced;
++    check::require(!check::error_of([&] { engine::pack(encoded, input, settings); }).empty(), "reject forced source audio");
++    settings.audio_mode = engine::AudioMode::none;
++    settings.motion_context_frames = 21;
++    check::require(!check::error_of([&] { engine::pack(encoded, input, settings); }).empty(), "reject off-grid history");
++    settings.motion_context_frames = 22;
++    input.guide_frames = 5;
++    check::require(!check::error_of([&] { engine::pack(encoded, input, settings); }).empty(), "reject short history");
++  });
++}
+diff --git a/native/tests/cpu/engine_serve.cpp b/native/tests/cpu/engine_serve.cpp
+index bbedc67..5e61ac3 100644
+--- a/native/tests/cpu/engine_serve.cpp
++++ b/native/tests/cpu/engine_serve.cpp
+@@ -572,6 +572,19 @@ int main() {
+       }
+     }
+ 
++    {
++      const auto job = cli::parse_render_json(
++          R"({"prompt":"continue","out":"/o.mp4","motion_context_frames":22})");
++      check::require(job.options.size() == 1 && job.options[0] == "motion-context-frames=22",
++                     "JSON exposes native motion context");
++      nlohmann::json fields;
++      cli::detail::parse_form_scalar("motion_context_frames", "22", fields);
++      check::require(fields["motion_context_frames"].is_number_integer() && fields["motion_context_frames"] == 22,
++                     "multipart history length stays numeric");
++      check::require(parse_opts({"motion-context-frames=22"}).pack.motion_context_frames == 22,
++                     "history option reaches pack settings");
++      expect_err([] { (void)parse_opts({"motion-context-frames=21"}); }, "motion-context", "reject off-grid option");
++    }
+     test_openai_router();
+   });
+ }

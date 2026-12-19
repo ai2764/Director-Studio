@@ -1,0 +1,16 @@
+{
+  "version": "3.8.4",
+  "commit": "e99c7b11bafd0e5545639368bbbffa52a2ca004e",
+  "run": 50475246300,
+  "draft": 489212569,
+  "artifacts": {
+    "windows": {
+      "id": 17304754499,
+      "sha256": "cba00d36743d5a8bb90bf71137a12ff2a2e7172605cf25684bf4374608638128"
+    },
+    "linux": {
+      "id": 17304758529,
+      "sha256": "071a1ac71b55b6ec489fa2f7ddef3e02488657c21fadbb3809612a24181550f9"
+    }
+  }
+}

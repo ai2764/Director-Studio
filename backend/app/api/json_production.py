@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -25,6 +26,8 @@ from ..core.projects import (
     save_json_production_document,
 )
 from ..core.projects.models import ProjectMode
+from ..core.projects.video_context import ResolvedVideoContext
+from ..core.schemas import JobRecord
 from ..pipelines.h3_ref2va.schemas import H3Ref2VaJobResponse
 
 router = APIRouter(tags=["json-production"])
@@ -181,6 +184,23 @@ async def submit_json_shot(
     pictures: list[UploadFile] = File(default_factory=list),
     audios: list[UploadFile] = File(default_factory=list),
 ) -> H3Ref2VaJobResponse:
+    return await _submit_json_shot(
+        project_id, shot_id, revision, h3_provider, pictures, audios,
+    )
+
+
+async def _submit_json_shot(
+    project_id: str,
+    shot_id: str,
+    revision: int,
+    h3_provider: str | None,
+    pictures: list[UploadFile],
+    audios: list[UploadFile],
+    *,
+    context: ResolvedVideoContext | None = None,
+    on_created: Callable[[JobRecord], None] | None = None,
+) -> H3Ref2VaJobResponse:
+    """Only server-side callers can bind a verified continuation and track its job."""
     _require_json_project(project_id)
     document = load_json_production_document(project_id)
     shot = _shot_or_404(document, shot_id)
@@ -199,7 +219,7 @@ async def submit_json_shot(
     if selected_h3_provider == "tela":
         from ..integrations.tela import tela_endpoint
         try:
-            tela_endpoint()
+            tela_endpoint(motion=context is not None)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         if shot.audio or audios:
@@ -273,12 +293,23 @@ async def submit_json_shot(
     for key, payload in zip(audio_keys, audio_payloads):
         images[key] = payload
 
+    context_params = {}
+    if context is not None:
+        if selected_h3_provider != "tela":
+            raise HTTPException(400, "Motion Context requires Tela")
+        images["context_video"] = (context.filename, context.data)
+        context_params = {
+            "context_video_key": "context_video",
+            "video_context_source": context.provenance,
+        }
+
     job = create_job(
         pipeline_id="h3_ref2va",
         asset_kind="productions",
         name=f"h3:{shot.title}",
         notes=shot.script_beat,
         params={
+            **context_params,
             "h3_provider": selected_h3_provider,
             "prompt": prompt_text,
             "dialogue": list(shot.dialogue),
@@ -299,8 +330,15 @@ async def submit_json_shot(
     )
 
     try:
+        if on_created:
+            on_created(job)
         job = await start_pipeline_job(job, images=images or None)
     except Exception as exc:
+        if on_created:
+            from ..core.jobs import save_job
+            from ..core.schemas import JobStatus
+            job.status, job.error = JobStatus.failed, str(exc)
+            save_job(job)
         raise HTTPException(503, f"Failed to start H3 job: {exc}") from exc
 
     return H3Ref2VaJobResponse.from_job(job)
