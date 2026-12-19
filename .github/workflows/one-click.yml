@@ -10,6 +10,7 @@ on:
       - installer/firstshot/*.py
       - installer/firstshot/*.cs
       - installer/firstshot/linux/**
+      - installer/notices.py
       - installer/manifest.json
       - installer/locks/**
   workflow_dispatch:

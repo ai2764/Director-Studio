@@ -96,18 +96,16 @@ def scan_node_modules(node_modules: Path, *, label: str) -> list[dict]:
 
 
 def scan_npm(project: Path, node_bin: Path, *, label: str, production: bool = True) -> list[dict]:
-    npx = node_bin / "npx" if (node_bin / "npx").exists() and (node_bin / "npx").resolve().exists() else shutil.which("npx")
-    if npx is None:
-        _log("npx not found; frontend licences not scanned")
-        return []
+    npx = shutil.which("npx.cmd" if os.name == "nt" else "npx")
+    if not npx:
+        raise FileNotFoundError("npx is required to scan the frontend")
     cmd = [str(npx), "--yes", "license-checker-rseidelsohn@4.4.2", "--json", "--start", str(project)]
     if production:
         cmd.append("--production")
     env = {**os.environ, "PATH": f"{node_bin}{os.pathsep}{os.environ.get('PATH', '')}"}
     result = subprocess.run(cmd, capture_output=True, text=True, env=env)
     if result.returncode != 0:
-        _log(f"license-checker failed for {project}: {result.stderr[-400:]}")
-        return []
+        raise RuntimeError(f"license-checker failed for {project}: {result.stderr[-400:]}")
     rows = []
     for key, value in json.loads(result.stdout).items():
         name, _, version = key.rpartition("@")
