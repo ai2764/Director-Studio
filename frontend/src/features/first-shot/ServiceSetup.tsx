@@ -1,3 +1,4 @@
+import ThemeToggle from "../../shared/ThemeToggle";
 import { waitForRestart } from "./setup";
 import { useRef, useState } from "react";
 import { DirectorStudioMark } from "../../shared/components/DirectorStudioMark";
@@ -136,6 +137,7 @@ export function ServiceSetup({ s, state }: { s: Setup; state: State }) {
   return <div className="fs-page fs-onboard" lang="en">
     <header><span className="fs-brand"><DirectorStudioMark/>Director Studio</span>
       {s.comfy_url && <a href={s.comfy_url} target="_blank" rel="noreferrer">Open ComfyUI ↗</a>}
+      <ThemeToggle />
     </header>
     <main>
       <section className="fs-screen fs-welcome">

@@ -1,14 +1,6 @@
 name: One-click native engines
 on:
-  workflow_dispatch:
-  push:
-    branches: [ci/one-click-383]
-    paths:
-      - '.github/workflows/one-click-native.yml'
-      - 'installer/firstshot/ci/native.py'
-      - 'installer/firstshot/ci/cuda.json'
-      - 'installer/firstshot/ci/tela-motion.patch'
-      - 'installer/fetch.py'
+  workflow_call:
 permissions:
   contents: read
 jobs:

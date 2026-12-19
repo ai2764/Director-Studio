@@ -1,24 +1,42 @@
 name: One-click installers
 on:
   push:
-    branches: [ci/one-click-383]
-    paths:
-      - .github/workflows/one-click.yml
-      - installer/firstshot/ci/stage.py
-      - installer/firstshot/ci/inputs.json
-      - installer/firstshot/ci/check.py
-      - installer/firstshot/*.py
-      - installer/firstshot/*.cs
-      - installer/firstshot/linux/**
-      - installer/notices.py
-      - installer/manifest.json
-      - installer/locks/**
+    branches: [feat/one-click-installer]
   workflow_dispatch:
+concurrency:
+  group: one-click-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
   actions: read
 jobs:
+  resolve:
+    runs-on: ubuntu-22.04
+    outputs:
+      tela: ${{ steps.native.outputs.tela }}
+      llama: ${{ steps.native.outputs.llama }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: native
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 installer/firstshot/ci/check.py
+  tela:
+    needs: resolve
+    if: needs.resolve.outputs.tela == ''
+    uses: ./.github/workflows/one-click-native.yml
+  llama:
+    needs: resolve
+    if: needs.resolve.outputs.llama == ''
+    uses: ./.github/workflows/one-click-llama.yml
   build:
+    needs: [resolve, tela, llama]
+    if: >-
+      ${{ !cancelled() && needs.resolve.result == 'success' &&
+      (needs.resolve.outputs.tela != '' || needs.tela.result == 'success') &&
+      (needs.resolve.outputs.llama != '' || needs.llama.result == 'success') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     strategy:
@@ -54,30 +72,25 @@ jobs:
         run: python -m pip install uv pip-licenses zstandard
       - name: Stage Studio, ComfyUI and pinned dependencies
         run: python -u installer/firstshot/ci/stage.py stage
-      - name: Check native build results
-        id: native
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python -u installer/firstshot/ci/check.py ${{ matrix.platform }}
       - uses: actions/download-artifact@v4
         with:
           name: tela-${{ matrix.platform }}
           github-token: ${{ github.token }}
-          run-id: ${{ steps.native.outputs.tela }}
+          run-id: ${{ needs.resolve.outputs.tela || github.run_id }}
           path: native-out
       - uses: actions/download-artifact@v4
         if: runner.os == 'Linux'
         with:
           name: llama-linux
           github-token: ${{ github.token }}
-          run-id: ${{ steps.native.outputs.llama }}
+          run-id: ${{ needs.resolve.outputs.llama || github.run_id }}
           path: native-out
       - name: Build installer and verify all parts
         run: python -u installer/firstshot/ci/stage.py package
       - uses: actions/upload-artifact@v4
         with:
-          name: DirectorStudio-3.8.3-${{ matrix.platform }}-x64
+          name: DirectorStudio-3.8.4-${{ matrix.platform }}-x64
           path: ${{ runner.temp }}/one/artifacts/
           if-no-files-found: error
           compression-level: 0
-          retention-days: 7
+          retention-days: 90

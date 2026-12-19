@@ -1,0 +1,85 @@
+/* Keep the studio palette independent of the workflow and of media colors. */
+button.appearance-toggle, .fs-page button.appearance-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: .5em;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0 .6em;
+  border-radius: 24px;
+  border: 1px solid var(--border);
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fs-page button.appearance-toggle { color: var(--ink); border-color: var(--line); font-size: .88em; }
+button.appearance-toggle:hover { background: var(--accent-soft); text-decoration: none; }
+button.appearance-toggle:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.mobile-topbar .appearance-toggle span { display: none; }
+@media (max-width: 1400px) {
+  .appearance-toggle span { display: none; }
+}
+@media (max-width: 720px) {
+  .fs-page header { flex-wrap: wrap; height: auto; padding-block: .8em; gap: .7em; }
+  .mobile-topbar .appearance-toggle { padding: 0; }
+}
+
+:root[data-appearance="dark"] {
+  --night-canvas: #1c1917;
+  --night-panel: #292421;
+  --night-raised: #38302b;
+  --night-line: #61534b;
+  --night-ink: #f6ece1;
+  --night-muted: #d2c0b2;
+  --night-accent: #ffb887;
+  --night-on-accent: #311e13;
+  --night-error: #ffab9f;
+  --night-alert: #4a2b26;
+}
+:root[data-appearance="dark"],
+:root[data-appearance="dark"] :is(.app, .mobile-app, .json-production-page, .asset-workspace,
+  .mobile-asset-workspace, .asset-preparation-panel .workspace, .mobile-workflow-surface .workspace,
+  .workspace.manual-shots, .fs-page) {
+  color-scheme: dark;
+  --bg: var(--night-canvas);
+  --bg-elev: var(--night-raised);
+  --bg-panel: var(--night-panel);
+  --panel: var(--night-panel);
+  --border: var(--night-line);
+  --border-strong: #988374;
+  --text: var(--night-ink);
+  --muted: var(--night-muted);
+  --accent: var(--night-accent);
+  --accent-dim: #ffd5b3;
+  --accent-soft: #553927;
+  --ok: #a5d6ab;
+  --danger: var(--night-error);
+  --info: #accfe9;
+}
+:root[data-appearance="dark"] :is(.app .topbar, .mobile-app .mobile-topbar, .json-mobile-generate-bar,
+  .json-mobile-control-deck, .json-desktop-inspector .sticky-actions) {
+  background: var(--bg-panel);
+}
+:root[data-appearance="dark"] :is(.app .production-page .production-submit-actions .btn.primary,
+  .shot-material-library-filters button[aria-pressed="true"], .json-mobile-generate-bar .btn.primary) {
+  color: var(--night-on-accent);
+}
+:root[data-appearance="dark"] .fs-page {
+  --paper: var(--bg);
+  --ink: var(--text);
+  --line: var(--border);
+  --teal: var(--accent);
+}
+:root[data-appearance="dark"] .fs-page .fs-brand svg { background: #4a3b32; }
+:root[data-appearance="dark"] .fs-artwork::before { background: linear-gradient(135deg, #815536, #422d23); }
+:root[data-appearance="dark"] .fs-page .fs-primary { color: var(--night-on-accent); }
+:root[data-appearance="dark"] .fs-page .fs-primary:hover { background: var(--accent-dim); }
+:root[data-appearance="dark"] .fs-page :is(input, select, dialog, .fs-model[open], .fs-root, .fs-caption button[aria-pressed=true]) {
+  background: var(--bg-panel);
+  border-color: var(--border-strong);
+}
+:root[data-appearance="dark"] .fs-page :is(p[role=alert], [data-state=conflict]) { color: var(--danger); }
+:root[data-appearance="dark"] .fs-page .fs-success { color: var(--ok); }

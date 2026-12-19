@@ -1,6 +1,10 @@
 # Director Studio One-Click Installer for Windows
 
-Save **DirectorStudio-Setup-3.8.3.exe** on the drive where you want to keep Studio. Double-click it to install into **Director Studio** beside the installer. If the folder is read-only or space is low, choose another location. Setup opens in your browser. No administrator access or cloud account is required. Setup creates no Start menu or desktop shortcuts.
+Sign in to GitHub and download the Windows artifact from the latest successful run linked in [PR #33](https://github.com/ai2764/Director-Studio/pull/33). Extract the whole ZIP. Keep the installer and all .part files together. Never mix parts from different runs.
+
+Setup and Studio start with your system theme. Use the moon or sun in the header to switch between Dark mode and Light mode. Your browser remembers your choice.
+
+Save **DirectorStudio-Setup-3.8.4.exe** on the drive where you want to keep Studio. Double-click it to install into **Director Studio** beside the installer. If the folder is read-only or space is low, choose another location. Setup opens in your browser. No administrator access or cloud account is required. Setup creates no Start menu or desktop shortcuts.
 
 ## Start and stop Studio
 

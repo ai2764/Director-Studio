@@ -1,9 +1,6 @@
 name: One-click Linux llama.cpp
 on:
-  workflow_dispatch:
-  push:
-    branches: [ci/one-click-383]
-    paths: ['.github/workflows/one-click-llama.yml', 'installer/firstshot/ci/llama.sh', 'installer/firstshot/ci/cuda.json', 'installer/fetch.py']
+  workflow_call:
 permissions:
   contents: read
 jobs:

@@ -32,7 +32,7 @@ class Setup : Form {
     }
 #if PARTS
     static readonly string[] Parts = { PART_NAMES };
-    const string Release = "https://github.com/ai2764/Director-Studio/releases/download/installer-v3.8.3/";
+    const string Release = "https://github.com/ai2764/Director-Studio/releases/download/installer-v3.8.4/";
     static void Join(Stream output, Setup window){
         System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
         for(int i=0;i<Parts.Length;i++){

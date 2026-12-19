@@ -1,3 +1,4 @@
+import ThemeToggle from "../shared/ThemeToggle";
 import { useEffect, useRef, useState } from "react";
 import { FirstShot } from "../features/first-shot/FirstShot";
 import { AssetWorkspace } from "../features/assets/AssetWorkspace";
@@ -60,6 +61,7 @@ function MobileAppShell() {
               <strong>Director Studio</strong>
             </div>
           </div>
+          <ThemeToggle />
           <details className="mobile-project-menu">
             <summary aria-label="Change project">{project?.name || "Project"}</summary>
             <div className="mobile-project-popover"><ProjectPicker /><AuthoringModeSelector /></div>
@@ -207,6 +209,7 @@ function AppShell() {
             <span className="dot" />
             <span className="health-label">ComfyUI</span>
           </div>
+          <ThemeToggle />
           <button type="button" className="btn secondary topbar-settings" aria-current={activePage === "settings" ? "page" : undefined} onClick={openSettings}>Settings</button>
         </div>
       </header>

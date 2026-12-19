@@ -1,3 +1,4 @@
+import ThemeToggle from "../../shared/ThemeToggle";
 import { useEffect, useState } from "react";
 import { DirectorStudioMark } from "../../shared/components/DirectorStudioMark";
 import { Icon, Player } from "./Player";
@@ -104,6 +105,7 @@ export function FirstShot() {
       {s?.comfy_url && <a href={s.comfy_url} target="_blank" rel="noopener noreferrer">Open ComfyUI ↗</a>}
       {!first && <span className="fs-local">One-Click Installer</span>}
       {first && <a data-testid="full-studio" href="/">Full studio ↗</a>}
+      <ThemeToggle />
     </header>
     <main>
       <section className="fs-screen">
