@@ -1,7 +1,6 @@
 """THIRD_PARTY_NOTICES.txt, SOURCE_OFFER.txt and licenses/ for the installer package.
 
-Python environments are scanned with pip-licenses (MIT, build-time only; run
-against each bundled interpreter via ``--python``), npm trees with
+Python packages are scanned through their installed metadata, npm trees with
 license-checker-rseidelsohn (BSD-3-Clause, via npx).  Native components come
 from installer/manifest.json.
 """
@@ -22,31 +21,6 @@ COPYLEFT = re.compile(r"(A?GPL|LGPL|GNU (Lesser |Affero )?General Public|MPL|EPL
 
 def _log(msg: str) -> None:
     print(f"[notices] {msg}", flush=True)
-
-
-def _pip_licenses() -> list[str]:
-    exe = shutil.which("pip-licenses") or str(Path(sys.executable).with_name("pip-licenses"))
-    if not Path(exe).exists():
-        raise SystemExit("pip-licenses is required on the build machine (pip install -r installer/requirements-build.txt)")
-    return [exe]
-
-
-def scan_python(python: Path, *, pythonpath: Path | None = None, label: str) -> list[dict]:
-    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV")}
-    if pythonpath is not None:
-        env["PYTHONPATH"] = str(pythonpath)
-    out = subprocess.run(
-        [*_pip_licenses(), "--python", str(python), "--format=json", "--with-urls", "--with-license-file",
-         "--with-notice-file", "--no-license-path", "--from=mixed", "--with-system"],
-        capture_output=True, text=True, env=env, check=True).stdout
-    rows = json.loads(out)
-    if pythonpath is not None:  # keep only what lives in the target dir
-        names = {p.name.split("-")[0].lower().replace("_", "-") for p in pythonpath.glob("*.dist-info")}
-        rows = [r for r in rows if r["Name"].lower().replace("_", "-") in names]
-    for row in rows:
-        row["env"] = label
-    return [r for r in rows if r["Name"] not in ("pip", "setuptools", "wheel")] + \
-        [r for r in rows if r["Name"] in ("pip", "setuptools", "wheel")]
 
 
 def _metadata_license(meta: str) -> str:
@@ -313,13 +287,8 @@ def _site_packages(python_root: Path) -> Path | None:
 
 
 def write_all(root: Path, manifest: dict, *, node_bin: Path, platform: str | None = None) -> dict:
-    """Write THIRD_PARTY_NOTICES.txt, SOURCE_OFFER.txt and licenses/.
-
-    On the build host's own platform the bundled interpreters are asked via pip-licenses;
-    for a foreign target (Windows staged on Linux) dist-info metadata is read directly.
-    """
+    """Read installed dist-info metadata and write notices for the selected platform."""
     platform = platform or PLATFORM_KEY
-    foreign = platform != PLATFORM_KEY
     lic_dir = root / "licenses"
     lic_dir.mkdir(exist_ok=True)
     lcpp_tag = manifest["llama_cpp"]["version"]
@@ -336,9 +305,7 @@ def write_all(root: Path, manifest: dict, *, node_bin: Path, platform: str | Non
     for sub, label in (("python", "backend (runtime/python)"), ("comfy-python", "ComfyUI (runtime/comfy-python)")):
         if sub == "comfy-python":
             rows += scan_site_dir(root / "runtime" / "comfy-tools", label="comfy tools (runtime/comfy-tools, separate process)")
-        if not foreign:
-            rows += scan_python(root / "runtime" / sub / "bin" / "python3", label=label)
-        elif (site := _site_packages(root / "runtime" / sub)) is not None:
+        if (site := _site_packages(root / "runtime" / sub)) is not None:
             rows += scan_site_dir(site, label=label)
     repo = Path(__file__).resolve().parents[1]
     rows += scan_npm(repo / "frontend", node_bin, label="frontend (bundled in frontend/dist)")

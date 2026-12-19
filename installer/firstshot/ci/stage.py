@@ -1,13 +1,11 @@
 """Stage the native one-click payload from checked inputs. No model downloads."""
 from pathlib import Path
-import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tarfile
-import time
 
 HERE = Path(__file__).resolve().parent
 SETUP = HERE.parent
@@ -75,10 +73,12 @@ def python_env(name, lock):
 
 
 def checkout(project, dest):
-    run("git", "init", "-q", dest)
+    metadata = WORK / "git" / dest.name
+    metadata.parent.mkdir(exist_ok=True)
+    run("git", "init", "-q", "--separate-git-dir", metadata, dest)
     run("git", "-C", dest, "fetch", "-q", "--depth=1", project["repo"], project["commit"])
     run("git", "-C", dest, "checkout", "-q", "--detach", project["commit"])
-    shutil.rmtree(dest / ".git")
+    (dest / ".git").unlink()
 
 
 def stage():
