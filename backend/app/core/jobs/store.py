@@ -93,7 +93,12 @@ def save_job(job: JobRecord) -> None:
             d = found
     d.mkdir(parents=True, exist_ok=True)
     path = d / "job.json"
-    path.write_text(job.model_dump_json(indent=2), encoding="utf-8")
+    tmp = path.with_suffix("." + uuid.uuid4().hex + ".part")
+    try:
+        tmp.write_text(job.model_dump_json(indent=2), encoding="utf-8")
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def load_job(job_id: str) -> JobRecord | None:
@@ -149,7 +154,12 @@ def save_input_file(
     d = job_dir(job_id, project_id=project_id)
     (d / "inputs").mkdir(parents=True, exist_ok=True)
     dest = d / "inputs" / f"{kind}{ext}"
-    dest.write_bytes(data)
+    temp = dest.with_suffix("." + uuid.uuid4().hex + ".part")
+    try:
+        temp.write_bytes(data)
+        temp.replace(dest)
+    finally:
+        temp.unlink(missing_ok=True)
     return dest
 
 
@@ -165,7 +175,12 @@ def save_output_file(
     d = job_dir(job_id, project_id=project_id)
     (d / "outputs").mkdir(parents=True, exist_ok=True)
     dest = d / "outputs" / f"{key}{ext}"
-    dest.write_bytes(data)
+    temp = dest.with_suffix("." + uuid.uuid4().hex + ".part")
+    try:
+        temp.write_bytes(data)
+        temp.replace(dest)
+    finally:
+        temp.unlink(missing_ok=True)
     return dest
 
 

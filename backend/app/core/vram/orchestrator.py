@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("director_studio.vram")
 
-Owner = Literal["llm", "comfy"] | None
+Owner = Literal["llm", "comfy", "tela"] | None
 GenerationKind = Literal["image", "video"]
 GenerationPhase = Literal["queued", "uploading", "generating", "saving"]
 
@@ -203,6 +203,8 @@ class VramOrchestrator:
 
         Always attempted before Plan/LLM so image models do not stay resident.
         """
+        if settings.first_shot_external_comfy:
+            return None
         try:
             stats = await self._get_comfy().free_memory(
                 unload_models=True, free_memory=True
@@ -284,6 +286,21 @@ class VramOrchestrator:
                 f"Failed to prepare {self.provider.provider_id} model {model!r}: {exc}"
             ) from exc
         self._llm_ready = True
+
+    @asynccontextmanager
+    async def tela_session(self):
+        """Serialize owned Tela workers with generation and local Director sessions."""
+        async with self._cv:
+            await self._wait_until_free(want="tela")
+            if (self._llm_ready or settings.first_shot_llm_root) and self.provider.lifecycle.uses_local_gpu:
+                await self.release_llm()
+            self.owner = "tela"
+        try:
+            yield
+        finally:
+            async with self._cv:
+                self.owner = None
+                self._cv.notify_all()
 
     async def before_comfy_job(self, pipeline_id: str) -> None:
         """
@@ -386,13 +403,12 @@ class VramOrchestrator:
                     raise GenerationActiveError(reservations)
             await self._wait_until_free(want="llm")
             self.owner = "llm"
-            logger.info("GPU acquired by llm — unloading Comfy models before Ollama")
+            logger.info("GPU acquired by AI Director")
 
         try:
-            await _status("Releasing ComfyUI VRAM…")
-            # Free Comfy models WHILE holding llm ownership so a concurrent comfy
-            # job cannot start mid-free. This is what Plan/script must do every time.
-            await self.release_comfy_models(require_ok=False)
+            if not settings.first_shot_llm_root:
+                await _status("Releasing ComfyUI VRAM…")
+                await self.release_comfy_models(require_ok=False)
             yield self
         finally:
             if release_on_exit:

@@ -1,0 +1,23 @@
+.image-models {
+  max-width: 720px; margin: clamp(12px, 5vh, 64px) auto; padding: clamp(16px, 3vw, 36px);
+  color: #303b2d; background: #faf9f3; border: 1px solid #d6d8ca; border-radius: 16px;
+  font-size: 15px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.image-models small { font-weight: 700; letter-spacing: .12em; color: #56694f; }
+.image-models h2 { font-size: clamp(21px, 2.2vw, 28px); line-height: 1.2; margin: 8px 0; }
+.image-models p { margin: 12px 0; }
+.image-model-totals, .image-model-file, .image-model-actions {
+  display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between;
+}
+.image-model-totals { margin: 22px 0; background: #e8eddf; border-radius: 12px; padding: 16px; font-size: 13px; }
+.image-model-totals strong { display: block; font-size: 21px; }
+.image-models summary { cursor: pointer; font-weight: 600; }
+.image-models code { display: block; user-select: all; margin-bottom: 12px; }
+.image-model-file { border-top: 1px solid #d6d8ca; padding: 9px 0; gap: 4px; font-size: 13px; }
+.image-model-file a { color: #385333; }
+.image-models progress { width: 100%; accent-color: #56694f; }
+.image-models [role="alert"] { color: #993c29; }
+.image-model-actions { justify-content: flex-start; margin-top: 20px; }
+.image-model-actions button { padding: 10px 16px; border: 1px solid #56694f; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.image-model-actions button:first-child { background: #40583b; color: white; }
+.image-model-actions button:disabled { opacity: .55; cursor: default; }

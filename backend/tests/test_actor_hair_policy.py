@@ -3,6 +3,22 @@
 from app.pipelines.actor import workflow as w
 
 
+def test_optional_references_work_with_an_empty_comfy_input_folder():
+    for actor in (None, "face.png"):
+        for wardrobe in (None, "outfit.png"):
+            graph, _ = w.build_actor_prompt(
+                description="Lighthouse keeper", actor_image_name=actor, wardrobe_image_name=wardrobe,
+            )
+            for key, upload in ((w.NODE_ACTOR_IMAGE, actor), (w.NODE_WARDROBE_IMAGE, wardrobe)):
+                node = graph[key]
+                if upload:
+                    assert node["class_type"] == "LoadImage"
+                    assert node["inputs"]["image"] == upload
+                else:
+                    assert node["class_type"] == "EmptyImage"
+                    assert node["inputs"]["width"] == node["inputs"]["height"] == 1
+
+
 def test_ref_master_uses_full_identity():
     assert "REFERENCE photo" in w.REF_ACTOR_MASTER_PROMPT
     assert "Preserve the same person" in w.REF_ACTOR_MASTER_PROMPT

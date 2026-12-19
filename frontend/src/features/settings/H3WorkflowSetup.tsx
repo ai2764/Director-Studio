@@ -253,7 +253,7 @@ export function H3WorkflowSetup({ active = true }: { active?: boolean }) {
         <h2 id="active-workflow-title" className="section-card-title">Current Workflow</h2>
         {profiles ? <>
           <strong className="workflow-profile-name">{profiles.active.display_name}</strong>
-          <p className="field-hint">Local H3 jobs use this ComfyUI workflow.</p>
+          <p className="field-hint">Select Local · ComfyUI in Production to use this workflow. Tela uses its own preset.</p>
           <label className="field">
             <span>Installed workflow</span>
             <select value={selectedWorkflow} disabled={busy} onChange={(event) => setSelectedWorkflow(event.target.value)}>

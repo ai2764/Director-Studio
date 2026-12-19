@@ -50,9 +50,6 @@ OUTPUT_LABELS = {
     "asset_sheet": "04 · Asset Sheet",
 }
 
-# ComfyUI input folder placeholder (1×1). Presence routing: width > 1 ⇒ real upload.
-BLANK_IMAGE = "qwen_actor_asset_blank.ppm"
-
 # Baseline negative from working job 008126d9, minus "side view" (kills 3/4 panels)
 # and without footwear bans — shoes vs bare feet come from user description / master text.
 DEFAULT_NEGATIVE = (
@@ -324,8 +321,19 @@ def build_actor_prompt(
         )
 
     # Reference image → master path (15) and three-view image2 (same load node)
-    prompt[NODE_ACTOR_IMAGE]["inputs"]["image"] = actor_image_name or BLANK_IMAGE
-    prompt[NODE_WARDROBE_IMAGE]["inputs"]["image"] = wardrobe_image_name or BLANK_IMAGE
+    for node_id, image_name in (
+        (NODE_ACTOR_IMAGE, actor_image_name),
+        (NODE_WARDROBE_IMAGE, wardrobe_image_name),
+    ):
+        if image_name:
+            prompt[node_id]["inputs"]["image"] = image_name
+        else:
+            # Switches 71 and 73 detect uploads by width > 1. Build the 1px
+            # sentinel in the graph, including on a fresh or remote ComfyUI.
+            prompt[node_id] = {
+                "class_type": "EmptyImage",
+                "inputs": {"width": 1, "height": 1, "batch_size": 1, "color": 0},
+            }
 
     # Ensure master ref encode uses actor image
     if "16" in prompt:

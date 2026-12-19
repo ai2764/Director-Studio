@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { FirstShot } from "../features/first-shot/FirstShot";
 import { AssetWorkspace } from "../features/assets/AssetWorkspace";
 import { MobileAssetWorkspace } from "../features/assets/MobileAssetWorkspace";
 import { DirectorPage, type DirectorChatRequest } from "../features/director/DirectorPage";
@@ -245,6 +246,11 @@ function AppShell() {
 }
 
 export default function App() {
+  if (window.location.pathname === "/first-shot") return <FirstShot />;
+  return <Studio />;
+}
+
+function Studio() {
   const forcedMobile = window.location.pathname.replace(/\/+$/, "") === "/mobile";
   const [narrowViewport, setNarrowViewport] = useState(
     () => window.matchMedia("(max-width: 840px)").matches,

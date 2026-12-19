@@ -18,8 +18,20 @@
 .library-search-row > span { margin-left: auto; }
 .library-page .folder-modal { background: #18223070; backdrop-filter: blur(4px); }
 .library-category-section { margin-bottom: 30px; }
-.library-category-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #d5d3c2; }
+.library-category-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #d5d3c2; }
 .library-category-heading > div { display: flex; align-items: center; gap: 10px; }
+.library-category-heading .library-category-actions { flex-wrap: wrap; }
+.library-category-actions .asset-section-generate { background: #56694f; color: #fffdf7; border-color: #56694f; }
+.asset-section-import:hover { border-color: #56694f; box-shadow: 0 1px 3px #303b2d24; }
+.asset-workspace-header > button { margin-bottom: 10px; }
+.asset-workspace { scroll-margin-top: 90px; }
+:is(.asset-preparation-panel,.mobile-workflow-surface) .workspace { --bg: #fffdf7; background: var(--bg-panel); }
+:is(.asset-preparation-panel,.mobile-workflow-surface) .panel { min-width: 0; }
+.mobile-workflow-surface .workspace .input-panel { background: var(--bg-panel); border-right: 0; }
+:is(.asset-preparation-panel,.mobile-workflow-surface) .angle-toggle.selected { background: #e4e8d7; color: var(--text); border-color: var(--accent); }
+:is(.asset-preparation-panel,.mobile-workflow-surface) .banner.ok { background: #e4e8d7; color: var(--text); border-color: var(--border); }
+.mobile-workflow-surface .output-header { flex-wrap: wrap; }
+.mobile-workflow-surface .status-pill { flex-wrap: wrap; overflow-wrap: anywhere; }
 .library-category-heading h2 { font-size: 16px; letter-spacing: -.2px; font-weight: 650; margin: 0; }
 .library-category-icon { display: flex; color: #56694f; }
 .library-category-count { font-size: 12px; color: #626958; background: #e4e8d7; border-radius: 6px; padding: 2px 7px; }

@@ -56,6 +56,9 @@ class H3Ref2VaPipeline(Pipeline):
             endpoint = params.get("tela_base_url") or tela_endpoint(
                 motion=context.get("reference_kind") == TELA_MOTION_CONTEXT,
             )
+            from ...first_run.runtime import managed
+            if managed(endpoint):
+                params["managed_tela"] = True
             validate_tela_params(params)
             job.params = {**params, "h3_provider": "tela", "tela_base_url": endpoint}
             return

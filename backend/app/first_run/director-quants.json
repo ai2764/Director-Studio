@@ -1,0 +1,34 @@
+{
+  "default": "Q4_K_M",
+  "variants": {
+    "Q4_K_M": {
+      "path": "llm/Qwen3.8-27B-Q4_K_M.gguf",
+      "bytes": 18973870528,
+      "sha256": "c600de0300ae8a0eb3a6c0b8b5561b8b96f16bd2c863c2a66c42de29d391a747",
+      "url": "https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/resolve/71bc7b627595dc8a91039addd9c791ae548d6747/Qwen3.8-27B-Q4_K_M.gguf",
+      "low_vram_layers": 14
+    },
+    "UD-IQ4_XS": {
+      "path": "llm/Qwen3.8-27B-UD-IQ4_XS.gguf",
+      "bytes": 14352911264,
+      "sha256": "4b194b34ecec99fdfb74caef84445ccd01c987de87d96ae8ca50dc434b4b0a38",
+      "url": "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-IQ4_XS.gguf",
+      "low_vram_layers": 14
+    },
+    "Q3_K_M": {
+      "path": "llm/Qwen3.8-27B-Q3_K_M.gguf",
+      "bytes": 13404051168,
+      "sha256": "14865aaef0b6c26a013538782d366443c7298b11d5df9f0fb829d34d1963f869",
+      "url": "https://huggingface.co/bartowski/Qwen3.8-27B-GGUF/resolve/87410e7b9a5c21e6ca70c0c9cc5237de909fe621/Qwen3.8-27B-Q3_K_M.gguf",
+      "low_vram_layers": 14
+    },
+    "Q2_K": {
+      "path": "llm/Qwen3.8-27B-Q2_K.gguf",
+      "bytes": 10821543648,
+      "sha256": "e497fba78fcff90617cc98d19d951ac07ea6a5a08c17177fb92018206848d6ec",
+      "url": "https://huggingface.co/bartowski/Qwen3.8-27B-GGUF/resolve/87410e7b9a5c21e6ca70c0c9cc5237de909fe621/Qwen3.8-27B-Q2_K.gguf",
+      "low_vram_layers": 14,
+      "experimental": true
+    }
+  }
+}

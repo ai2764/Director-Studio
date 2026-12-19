@@ -46,7 +46,8 @@ class DirectorLLMPlanProvider:
     @property
     def vision_client(self):
         endpoint = settings.director_vision_base_url.strip()
-        return (_vision_client(endpoint, settings.llm_api_key, settings.llm_timeout_sec)
+        key = settings.first_shot_vision_key if settings.first_shot_llm_root else settings.llm_api_key
+        return (_vision_client(endpoint, key, settings.llm_timeout_sec)
                 if endpoint else self.client)
 
     @asynccontextmanager

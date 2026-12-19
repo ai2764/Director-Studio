@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { ImageModelSetup } from "./ImageModelSetup";
+import { useCallback, useState } from "react";
 import { useProject } from "../../shared/project/ProjectContext";
 import { CastingPage } from "../casting/CastingPage";
 import { AssetImportDialog } from "../library/AssetImportDialog";
@@ -37,11 +38,18 @@ function DirectorAssets({ projectId, mobile }: { projectId: string; mobile: bool
   const [importKind, setImportKind] = useState<Workflow | null>(null);
   // Lazy mount each workflow once. Switching tabs must not discard drafts or interrupt polling.
   const [opened, setOpened] = useState<Workflow[]>([]);
+  const [requested, setRequested] = useState<Workflow | null>(null);
+  const open = useCallback((kind: Workflow) => {
+    setOpened(current => current.includes(kind) ? current : [...current, kind]);
+    setRequested(null);
+  }, []);
   function select(kind: Category) {
-    if (kind !== "library" && kind !== "voices") {
-      setOpened(current => current.includes(kind) ? current : [...current, kind]);
-    }
     setCategory(kind);
+    setRequested(null);
+    if (kind === "library" || kind === "voices" || opened.includes(kind)) return;
+    if (document.head.querySelector('meta[name="ds-image-models"][content="managed"]')) {
+      setRequested(kind);
+    } else open(kind);
   }
 
   return <main className={mobile ? "mobile-asset-workspace" : "asset-workspace"} aria-label="Asset preparation">
@@ -62,8 +70,16 @@ function DirectorAssets({ projectId, mobile }: { projectId: string; mobile: bool
         ))}
       </nav>
       <section className="asset-category-content">
-        {category === "library" && <LibraryPage mobile={mobile} />}
+        {category === "library" && <LibraryPage mobile={mobile} onGenerate={select} />}
         {category === "voices" && <LibraryPage lockedKind="voices" mobile={mobile} />}
+        {requested && <div className="asset-preparation-panel">
+          <div className="asset-workflow-toolbar">
+            <button type="button" className="btn secondary" onClick={() => setImportKind(requested)}>
+              Import {workflows[requested].singular}
+            </button>
+          </div>
+          <ImageModelSetup key={requested} kind={requested} onReady={open} />
+        </div>}
         {opened.map(kind => {
           const { Page, singular } = workflows[kind];
           return <div key={kind} hidden={category !== kind}
