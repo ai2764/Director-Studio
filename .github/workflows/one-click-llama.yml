@@ -1,0 +1,29 @@
+name: One-click Linux llama.cpp
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/one-click-383]
+    paths: ['.github/workflows/one-click-llama.yml', 'installer/firstshot/ci/llama.sh', 'installer/firstshot/ci/cuda.json', 'installer/fetch.py']
+permissions:
+  contents: read
+jobs:
+  llama:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install "cmake==3.31.10" ninja
+      - run: bash installer/firstshot/ci/llama.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llama-linux
+          path: llama-linux.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
