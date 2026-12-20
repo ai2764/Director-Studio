@@ -110,6 +110,46 @@ async def test_vision_role_routes_images_without_changing_text_model(monkeypatch
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("stage", ["workspace", "director", "observation", "compact"])
+@pytest.mark.parametrize("limit,elapsed", [(600, 190), (45, 46), (600, 601)])
+async def test_prompt_deadline_follows_configured_model_timeout(monkeypatch, stage, limit, elapsed):
+    import asyncio
+    from app.agents.director import llm_plan_provider as module
+    from app.config import settings
+    from app.shot_workspace.model import WorkspaceModel
+
+    loop = asyncio.get_running_loop()
+    clock = loop.time
+
+    class SlowModel:
+        async def chat_response(self, model, **kwargs):
+            # Advance the event loop clock, then let due timers and cancellation run.
+            monkeypatch.setattr(loop, "time", lambda: clock() + elapsed)
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            return {"content": '{"ok":true}', "finish_reason": "stop"}
+
+    monkeypatch.setattr(settings, "llm_timeout_sec", limit)
+    monkeypatch.setattr(settings, "director_compact_vision_prompt", stage == "compact")
+    monkeypatch.setattr(settings, "director_vision_base_url", "")
+    monkeypatch.setattr(module, "get_llm_provider", lambda: RecordingProvider(SlowModel()))
+
+    async def generate():
+        if stage == "workspace":
+            return await WorkspaceModel().complete("Write", {}, schema={})
+        adapter = module.DirectorLLMPlanProvider()
+        if stage in {"observation", "compact"}:
+            return await adapter.complete_with_images("Inspect exactly one reference image.", "", images=["image"])
+        return await adapter.complete_bounded("Write", "Brief", max_tokens=1024)
+
+    if elapsed < limit:
+        assert await generate() == '{"ok":true}'
+    else:
+        with pytest.raises(TimeoutError):
+            await generate()
+
+
+@pytest.mark.asyncio
 async def test_bounded_prompt_call_cancels_silent_transport_at_deadline(monkeypatch):
     import asyncio
 
@@ -126,7 +166,7 @@ async def test_bounded_prompt_call_cancels_silent_transport_at_deadline(monkeypa
                 cancelled.set()
                 raise
 
-    monkeypatch.setattr(module, "PROMPT_CALL_TIMEOUT_SEC", 0.01, raising=False)
+    monkeypatch.setattr(module.settings, "llm_timeout_sec", 0.01)
     adapter = module.DirectorLLMPlanProvider(provider=RecordingProvider(SilentClient()))
     with pytest.raises(TimeoutError, match="timed out"):
         await adapter.complete_bounded("Review", "Candidate", max_tokens=1024)

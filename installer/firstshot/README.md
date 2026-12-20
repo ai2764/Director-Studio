@@ -4,7 +4,9 @@ Sign in to GitHub and download the Windows artifact from the latest successful r
 
 Setup and Studio start with your system theme. Use the moon or sun in the header to switch between Dark mode and Light mode. Your browser remembers your choice.
 
-Save **DirectorStudio-Setup-3.8.4.exe** on the drive where you want to keep Studio. Double-click it to install into **Director Studio** beside the installer. If the folder is read-only or space is low, choose another location. Setup opens in your browser. No administrator access or cloud account is required. Setup creates no Start menu or desktop shortcuts.
+**Slow prompt writing.** Starting with 3.8.5, both **Write prompt & generate** and **Auto run** allow up to 10 minutes per model request by default. On a smaller GPU, part of the model may run on the CPU. While **Write prompt** is running, you can wait or cancel. Video generation starts only after the prompt is saved. If writing times out, check the AI Director connection and retry **Write prompt** on the saved shot. Advanced users can set `DS_LLM_TIMEOUT_SEC` in the environment before launching Studio.
+
+Save **DirectorStudio-Setup-3.8.5.exe** on the drive where you want to keep Studio. Double-click it to install into **Director Studio** beside the installer. If the folder is read-only or space is low, choose another location. Setup opens in your browser. No administrator access or cloud account is required. Setup creates no Start menu or desktop shortcuts.
 
 ## Start and stop Studio
 

@@ -93,7 +93,7 @@ jobs:
         run: python -u installer/firstshot/ci/stage.py package
       - uses: actions/upload-artifact@v4
         with:
-          name: DirectorStudio-3.8.4-${{ matrix.platform }}-x64
+          name: DirectorStudio-3.8.5-${{ matrix.platform }}-x64
           path: ${{ runner.temp }}/one/artifacts/
           if-no-files-found: error
           compression-level: 0

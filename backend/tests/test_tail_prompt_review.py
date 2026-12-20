@@ -662,7 +662,7 @@ async def test_transport_timeout_stops_without_repair_and_keeps_diagnostics(tail
             await asyncio.sleep(0.1)
             return {"content": "late", "finish_reason": "stop"}
 
-    monkeypatch.setattr(module, "PROMPT_CALL_TIMEOUT_SEC", 0.01)
+    monkeypatch.setattr(settings, "llm_timeout_sec", 0.01)
     provider = Provider([])
     provider.complete_bounded = module.DirectorLLMPlanProvider(
         provider=RecordingProvider(SilentClient())).complete_bounded

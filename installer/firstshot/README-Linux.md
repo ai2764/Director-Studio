@@ -1,8 +1,10 @@
-# Director Studio 3.8.4 for Linux
+# Director Studio 3.8.5 for Linux
 
 Sign in to GitHub and download the Linux artifact from the latest successful run linked in [PR #33](https://github.com/ai2764/Director-Studio/pull/33). Extract the whole ZIP. Keep the installer and all .part files together. Never mix parts from different runs.
 
 Setup and Studio start with your system theme. Use the moon or sun in the header to switch between Dark mode and Light mode. Your browser remembers your choice.
+
+**Slow prompt writing.** Starting with 3.8.5, both **Write prompt & generate** and **Auto run** allow up to 10 minutes per model request by default. On a smaller GPU, part of the model may run on the CPU. While **Write prompt** is running, you can wait or cancel. Video generation starts only after the prompt is saved. If writing times out, check the AI Director connection and retry **Write prompt** on the saved shot. Advanced users can set `DS_LLM_TIMEOUT_SEC` in the environment before launching Studio.
 
 Use a Linux x86-64 system with an NVIDIA driver and a private, executable Linux filesystem. The build targets Ubuntu 22.04 and newer. Check that nvidia-smi shows your card. The managed configuration targets RTX 30, 40 and 50 series cards with 8 GB or more. The 8 GB profile is experimental. Allow 32 GB or more of system memory, approximately 16 GB for installation and additional space for models. Setup displays the actual model sizes.
 

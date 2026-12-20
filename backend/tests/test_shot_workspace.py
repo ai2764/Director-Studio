@@ -296,6 +296,55 @@ async def test_layout_selection_matches_native_material_projection(board, image_
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("elapsed,expected", [(190, "completed"), (601, "failed")])
+async def test_slow_prompt_task_saves_only_completed_output(board, monkeypatch, elapsed, expected):
+    import asyncio
+    from types import SimpleNamespace
+    from app.agents.director import llm_plan_provider
+    from app.config import settings
+    from app.core import vram
+    from app.shot_workspace import tasks
+
+    project, shot, _ = board
+    loop = asyncio.get_running_loop()
+    clock = loop.time
+
+    class Orchestrator:
+        @asynccontextmanager
+        async def llm_session(self, **kwargs):
+            yield
+
+        async def ensure_llm_ready(self):
+            pass
+
+    class Client:
+        async def chat_response(self, model, **kwargs):
+            monkeypatch.setattr(loop, "time", lambda: clock() + elapsed)
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            return {"content": await Model().complete("", {}), "finish_reason": "stop"}
+
+    monkeypatch.setattr(settings, "llm_timeout_sec", 600)
+    monkeypatch.setattr(vram, "get_orchestrator", Orchestrator)
+    provider = SimpleNamespace(client=Client(), model_status=lambda: {"model": "local"})
+    monkeypatch.setattr(llm_plan_provider, "get_llm_provider", lambda: provider)
+    await tasks.start(project.id, shot.id, "slow-write")
+    for _ in range(20):
+        await asyncio.sleep(0)
+        result = tasks.status(project.id)
+        if result["status"] != "running":
+            break
+    assert result["status"] == expected
+    stored = load_shot(project.id, shot.id)
+    if expected == "completed":
+        assert stored.prompt_sections.summary == "A short static shot."
+    else:
+        assert stored.prompt_sections == shot.prompt_sections
+        assert "600s" in result["error"]
+        assert "video" in result["error"].lower()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("revision", ["", "Use concise prompt wording."])
 async def test_task_receipt_refresh_and_cancellation(board, monkeypatch, revision):
     import asyncio

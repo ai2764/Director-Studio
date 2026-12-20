@@ -71,7 +71,11 @@ async def start(project_id, shot_id, request_id, *, revision_request=""):
         except asyncio.CancelledError:
             state.update(status="cancelled", error="Prompt writing cancelled. Saved shot content was kept.")
         except TimeoutError:
-            state.update(status="failed", error="The model did not finish before the request timeout. No new prompt was saved. Retry writing the prompt.")
+            state.update(status="failed", error=(
+                f"AI Director timed out while writing the prompt (model request limit {settings.llm_timeout_sec:g}s). "
+                "No new prompt was saved. Video generation has not started. "
+                "Check your model service, then retry Write prompt."
+            ))
         except Exception as exc:
             state.update(status="failed", error=str(exc) or f"Prompt writing failed ({type(exc).__name__}). No new prompt was saved.")
         finally:

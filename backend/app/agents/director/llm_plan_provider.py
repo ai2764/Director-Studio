@@ -12,8 +12,6 @@ from .skill_loader import with_director_skill
 from .context_metrics import observe_request
 from ...core.prompt_errors import PromptContextOverflow, PromptOutputTruncated, is_context_overflow
 
-PROMPT_CALL_TIMEOUT_SEC = 180.0
-
 
 @lru_cache(maxsize=4)
 def _vision_client(base_url: str, api_key: str | None, timeout: float):
@@ -123,7 +121,7 @@ class DirectorLLMPlanProvider:
             if compact:
                 schema["properties"]["facts"]["maxItems"] = 8
             output_budget = 2048 if compact else settings.director_num_predict
-            deadline = 150 if compact and not reuse else min(150 if compact else PROMPT_CALL_TIMEOUT_SEC, settings.llm_timeout_sec)
+            deadline = settings.llm_timeout_sec
             async with asyncio.timeout(deadline), self._input_budget(prompt, output_tokens=output_budget, images=True):
                 response = await self.vision_client.chat_response(
                     self.vision_model, messages=[{"role": "user", "content": prompt, "images": images}],
@@ -150,7 +148,7 @@ class DirectorLLMPlanProvider:
         if images:
             message["images"] = list(images)
         observe_request("writer.bounded", [message], image_count=len(images or []))
-        deadline = min(PROMPT_CALL_TIMEOUT_SEC, settings.llm_timeout_sec)
+        deadline = settings.llm_timeout_sec
         try:
             async with asyncio.timeout(deadline), self._input_budget(prompt, output_tokens=output_budget, images=bool(images)):
                 client = self.vision_client if images else self.client
