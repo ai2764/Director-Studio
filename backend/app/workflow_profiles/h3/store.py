@@ -1156,9 +1156,10 @@ class H3ProfileStore:
             mapping=_OFFICIAL_MAPPING,
             workflow_sha256=workflow_hash,
             source="builtin",
-            display_name=("Built-in H3 Turbo 4 (video-context experiment)"
-                          if settings.h3_builtin_workflow == "h3_ref2va_fast4.api.json"
-                          else "Built-in Official H3"),
+            display_name={
+                "h3_ref2va_fast4.api.json": "Built-in H3 Turbo 4 (video-context experiment)",
+                "h3_ref2va_pika6.api.json": "Built-in H3 Pika Flex (6 steps)",
+            }.get(settings.h3_builtin_workflow, "Built-in Official H3"),
         )
 
     def _resolve_custom(self, profile_id: str) -> ResolvedH3Profile:

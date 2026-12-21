@@ -613,7 +613,7 @@ export function JsonProductionPage({
         {h3Provider === "minimax"
           ? `Official API · ${h3ProviderStatus?.minimax_resolution || "768P"}`
           : h3Provider === "tela"
-            ? (telaAudioIssue ? "Clear the shot’s audio references to use Tela." : "Tela H3 workflow")
+            ? (telaAudioIssue ? "Switch to a ComfyUI workflow with audio inputs to keep your references. Tela generates its own audio." : "Tela H3 workflow")
             : "Active local workflow"}
       </small>
     </label>

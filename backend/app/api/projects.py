@@ -2161,8 +2161,10 @@ async def submit_shot_endpoint(
             tela_endpoint(motion=has_context)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        if shot.voice_refs or shot.source_audio_path:
-            raise HTTPException(400, "Tela supports generated audio. Remove Voice references or locked source audio.")
+        if shot.voice_refs:
+            raise HTTPException(400, "Switch to a ComfyUI workflow with audio inputs to keep Voice references. Tela generates its own audio.")
+        if shot.source_audio_path:
+            raise HTTPException(400, "Tela generates its own audio. Remove locked source audio to use Tela.")
     if settings.video_context_enabled:
         from ..core.projects.video_context import video_context_status
         context_blocks = video_context_status(shot, provider=h3_provider)["blocked_reasons"]

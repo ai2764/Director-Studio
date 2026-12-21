@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
-VERSION = "3.8.6"
+VERSION = "3.8.7"
 CHUNK = 1900 * 1024**2
 
 

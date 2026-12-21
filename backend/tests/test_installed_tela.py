@@ -559,3 +559,49 @@ async def test_options_quantization_unloads_before_switching(catalog, monkeypatc
         assert data["result"] is None and not data["checks"]
         assert (await change("Q3_K_M")).is_success
         assert lifecycle.release.await_count == 2
+
+
+@pytest.mark.parametrize("external_director", ["", "external-llm"])
+def test_bundled_comfy_voice_graph_uses_only_installed_models(tmp_path, monkeypatch, external_director):
+    from app.config import Settings
+    from app.pipelines.h3_ref2va.workflow import build_ref2va_prompt
+    from app.workflow_profiles.h3.store import H3ProfileStore
+
+    monkeypatch.delenv("DS_H3_BUILTIN_WORKFLOW", raising=False)
+    config = Settings(_env_file=None, first_shot_llm_root=tmp_path,
+                      first_shot_external_comfy=False, first_shot_external_model=external_director)
+    monkeypatch.setattr(models.settings, "h3_builtin_workflow", config.h3_builtin_workflow)
+    profile = H3ProfileStore().resolve_builtin()
+    graph, _ = build_ref2va_prompt(
+        profile=profile, image_names=["actor.jpg"], audio_names=["one.wav", "two.wav"],
+        prompt=("subject_definitions:\n<Picture 1> speaks with <Audio 1> and <Audio 2>.\n"
+                "summary:\nB\nretention_analysis:\nC\ndetailed_description:\nD\n"
+                "overall_soundscape:\nE\nnon_diegetic_music:\nF"),
+        frames=90, seed=1,
+    )
+    folders = {"vae_name": "vae", "clip_name": "text_encoders",
+               "unet_name": "diffusion_models", "lora_name": "loras"}
+    names = {
+        f"{folders[key]}/{value}"
+        for node in graph.values() for key, value in node["inputs"].items() if key in folders
+    }
+    assert names == {item["path"] for item in models.CATALOG}
+    assert "Pika" in profile.display_name
+    assert graph["124"]["inputs"]["steps"] == 6
+    assert graph["124"]["inputs"]["model"] == graph["126"]["inputs"]["model"] == ["132", 0]
+    assert graph["132"]["inputs"]["model"] == ["131", 0]
+    for index, name in enumerate(["one.wav", "two.wav"]):
+        loader, slot = graph["136"]["inputs"][f"ref_audios.ref_audio_{index}"]
+        assert slot == 0 and graph[loader]["inputs"]["audio"] == name
+
+
+def test_installer_keeps_external_and_explicit_workflow_choices(tmp_path, monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.delenv("DS_H3_BUILTIN_WORKFLOW", raising=False)
+    assert Settings(_env_file=None, first_shot_llm_root=None).h3_builtin_workflow == "h3_ref2va.api.json"
+    external = Settings(_env_file=None, first_shot_llm_root=tmp_path, first_shot_external_comfy=True)
+    assert external.h3_builtin_workflow == "h3_ref2va.api.json"
+    for name in ("h3_ref2va.api.json", "h3_ref2va_fast4.api.json"):
+        monkeypatch.setenv("DS_H3_BUILTIN_WORKFLOW", name)
+        assert Settings(_env_file=None, first_shot_llm_root=tmp_path).h3_builtin_workflow == name
