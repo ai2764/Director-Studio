@@ -36,15 +36,15 @@ const STATUS_LABELS: Record<H3LifecycleStatus, string> = {
 };
 type Operation = "idle" | "loading" | "importing" | "uploading" | "saving" | "validating" | "testing" | "activating" | "selecting";
 
-function remember(importId: string, test?: H3TestRun) {
+function remember(importId: string, filename: string, test?: H3TestRun) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ importId, test }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ importId, filename, test }));
   } catch {
     // Runtime setup still works when browser storage is unavailable.
   }
 }
 
-function remembered(): { importId?: string; test?: H3TestRun } {
+function remembered(): { importId?: string; filename?: string; test?: H3TestRun } {
   try {
     return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
   } catch {
@@ -86,6 +86,8 @@ export function H3WorkflowSetup({ active = true }: { active?: boolean }) {
   const { projectId } = useProject();
   const [profiles, setProfiles] = useState<H3Profiles | null>(null);
   const [selectedWorkflow, setSelectedWorkflow] = useState("");
+  const workflowPicker = useRef<HTMLInputElement>(null);
+  const [workflowFilename, setWorkflowFilename] = useState("");
   const [analysis, setAnalysis] = useState<H3Analysis | null>(null);
   const [mapping, setMapping] = useState<H3Mapping | null>(null);
   const [stage, setStage] = useState<H3LifecycleStatus>("draft");
@@ -145,6 +147,7 @@ export function H3WorkflowSetup({ active = true }: { active?: boolean }) {
         if (saved.importId) {
           const next = await fetchH3ImportAnalysis(saved.importId);
           if (cancelled) return;
+          setWorkflowFilename(typeof saved.filename === "string" ? saved.filename : "");
           applyAnalysis(next);
           if (saved.test && saved.test.import_id === saved.importId) setTest(saved.test);
           else if (next.lifecycle.test_job_id) setJob(await getH3Job(next.lifecycle.test_job_id));
@@ -218,7 +221,7 @@ export function H3WorkflowSetup({ active = true }: { active?: boolean }) {
           return;
         }
         applyAnalysis(current);
-        remember(current.import_id);
+        remember(current.import_id, workflowFilename);
         setTest(null);
         setOperation("idle");
       } catch (err) {
@@ -230,7 +233,7 @@ export function H3WorkflowSetup({ active = true }: { active?: boolean }) {
     };
     void poll();
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [test, pollVersion]);
+  }, [test, pollVersion, workflowFilename]);
 
   const outputCandidates = analysis?.output_candidates || [];
   const selectedOutput = analysis?.selected_output_node_id || mapping?.output.node_id || "";
@@ -274,26 +277,44 @@ export function H3WorkflowSetup({ active = true }: { active?: boolean }) {
         <section className="section-card" aria-labelledby="custom-h3-title">
           <h2 id="custom-h3-title" className="section-card-title">Custom H3 Workflows</h2>
           <p className="field-hint">Run your H3 workflow in the connected ComfyUI first, including any custom nodes. Choose Export (API) and import that JSON here. Select the final video output connected to MiniMaxH3ReferenceToVideo.</p>
-          <label className="field"><span>Import Workflow</span><input type="file" accept=".json,application/json" disabled={busy} onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) void perform("importing", async () => {
-              setAnalysis(null); setMapping(null); setJob(null); setTest(null); setStage("draft");
-              const imported = await importH3Workflow(file);
-              remember(imported.import_id);
-              applyAnalysis(await fetchH3ImportAnalysis(imported.import_id));
-            });
-          }} /></label>
+          <button type="button" className="btn secondary" disabled={busy}
+            onClick={() => workflowPicker.current?.click()}>Import Workflow</button>
+          <input ref={workflowPicker} type="file" hidden aria-label="Import Workflow" accept=".json,application/json"
+            disabled={busy} onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              if (!file) return;
+              // Allow retrying the same JSON. The status below owns the visible filename.
+              event.currentTarget.value = "";
+              void perform("importing", async () => {
+                setWorkflowFilename(file.name);
+                setAnalysis(null); setMapping(null); setJob(null); setTest(null); setStage("draft");
+                try {
+                  const imported = await importH3Workflow(file);
+                  const next = await fetchH3ImportAnalysis(imported.import_id);
+                  remember(imported.import_id, file.name);
+                  applyAnalysis(next);
+                } catch (err) {
+                  throw new Error(`Could not load ${file.name}. ${err instanceof Error ? err.message : String(err)}`);
+                }
+              });
+            }} />
+          <div role="status" className="workflow-import-status">
+            {operation === "importing" ? <p>Importing {workflowFilename}…</p> : analysis ? <>
+              <strong>{workflowFilename ? `Imported ${workflowFilename}` : "Workflow loaded"}</strong>
+              {!selectedOutput && outputCandidates.length > 0 ? <p>Choose a final video node in step 1 below.</p> : null}
+              {!outputCandidates.length && !analysis.issues.length ? <p>No final video output found. Check the video output in ComfyUI and export the API JSON again.</p> : null}
+            </> : null}
+          </div>
           {analysis ? <>
             {analysis.issues.map((issue, index) => <p className="field-hint" key={`${issue.code}-${index}`}>{issue.message}</p>)}
             {analysis.fixed_dependencies.length ? <details><summary>Workflow-owned files</summary>{analysis.fixed_dependencies.map((item) => <p key={`${item.node_id}-${item.input_name}`}>{item.value}</p>)}</details> : null}
-          </> : <p className="empty-copy">Choose the API-format JSON exported by ComfyUI.</p>}
+          </> : null}
         </section>
 
         <section className="section-card" aria-labelledby="output-title">
           <h2 id="output-title" className="section-card-title">1. Final video output</h2>
-          <p className="field-hint">Choose the terminal node whose video Director Studio should keep. Node name is shown first; ID is secondary.</p>
-          {analysis ? <label className="field"><span>Final video node</span><select aria-label="Final video node" value={selectedOutput} disabled={busy} onChange={(event) => void perform("selecting", async () => {
+          <p className="field-hint">Choose the terminal node whose video Director Studio should keep. Each option shows the node name and ID.</p>
+          {analysis && outputCandidates.length > 0 ? <label className="field"><span>Final video node</span><select aria-label="Final video node" value={selectedOutput} disabled={busy} onChange={(event) => void perform("selecting", async () => {
             const next = await selectH3ImportOutput(analysis.import_id, event.target.value);
             applyAnalysis(next);
           })}><option value="">Choose a final video node…</option>{outputCandidates.map((candidate) => <option key={candidate.node_id} value={candidate.node_id}>{nodeLabel(candidate)}</option>)}</select></label> : null}
@@ -328,7 +349,7 @@ export function H3WorkflowSetup({ active = true }: { active?: boolean }) {
             <button type="button" className="btn secondary" disabled={busy || !mapping} onClick={() => void perform("saving", async () => {
               await saveH3Mapping(analysis.import_id, mapping!);
               applyAnalysis(await fetchH3ImportAnalysis(analysis.import_id));
-              remember(analysis.import_id);
+              remember(analysis.import_id, workflowFilename);
             })}>Confirm input nodes</button>
           </> : <p className="empty-copy">Choose the final video output first.</p>}
         </section>
@@ -373,13 +394,13 @@ export function H3WorkflowSetup({ active = true }: { active?: boolean }) {
                   ? { projectId, uploadId: contextUploadId.trim() }
                   : null,
               );
-              remember(analysis.import_id, run); setTest(run); setStage("validated");
+              remember(analysis.import_id, workflowFilename, run); setTest(run); setStage("validated");
             })}>Run 56-frame test</button>
           </div>
           {testCandidates.length ? <div className="workflow-test-result"><strong>{testCandidates.length > 1 ? "Choose the final test video" : "Test video"}</strong>{testCandidates.map(([key, slot], index) => <div key={key} className="workflow-test-candidate"><video className="h3-preview" aria-label={`Workflow test video ${index + 1}`} controls preload="metadata" src={slot.url || undefined} />{testCandidates.length > 1 ? <button type="button" className="btn secondary" disabled={busy} onClick={() => analysis && void perform("selecting", async () => {
                 await selectH3TestOutput(analysis.import_id, index);
                 applyAnalysis(await fetchH3ImportAnalysis(analysis.import_id));
-                remember(analysis.import_id); setTest(null);
+                remember(analysis.import_id, workflowFilename); setTest(null);
               })}>Use video {index + 1}</button> : null}</div>)}</div> : null}
           <div className="actions"><button type="button" className="btn primary" disabled={!canActivate} onClick={() => analysis && void perform("activating", async () => {
             const result = await activateH3Import(analysis.import_id);

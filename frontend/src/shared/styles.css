@@ -44,6 +44,8 @@
 .workflow-setup-main > .section-card, .workflow-profile-rail.section-card { box-shadow: none; }
 .h3-workflow-setup .section-card-title { text-transform: none; letter-spacing: normal; font-size: 1rem; font-weight: 600; }
 .workflow-setup-main p { max-width: 76ch; }
+.workflow-import-status:not(:empty) { margin-top: 12px; overflow-wrap: anywhere; }
+.workflow-import-status strong { color: var(--accent); }
 .workflow-compatibility { color: var(--accent); font-weight: 700; }
 .workflow-binding { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border); align-items: center; }
 .workflow-binding code, .workflow-hash { overflow-wrap: anywhere; }
