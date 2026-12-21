@@ -224,3 +224,14 @@ def test_inspector_rejects_serialized_workflows_over_eight_mib() -> None:
 
     with pytest.raises(ValueError, match="8 MiB"):
         inspect_h3_workflow(graph)
+
+
+def test_terminal_video_saver_with_no_return_socket():
+    info = object_info()
+    info["SaveVideo"]["output"] = []
+    info["VHS_VideoCombine"]["output"] = []
+    graph = multistage_graph()
+    graph["900"] = {"class_type": "PreviewImage", "inputs": {}}
+    info["PreviewImage"] = {"output_node": True, "output": []}
+    result = inspect_h3_workflow(graph, object_info=info)
+    assert {item.class_type for item in result.output_candidates} == {"SaveVideo", "VHS_VideoCombine"}

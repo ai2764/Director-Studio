@@ -27,6 +27,8 @@ import {
   type H3ProviderStatus,
   type LocalH3Resolution,
 } from "./api";
+import { useLibraryRevision } from "../library/libraryChanges";
+import { voiceBudget } from "../library/voiceBudget";
 import { listLibraryAssets, type LibraryAsset } from "../library/api";
 import { ShotMaterialEditor } from "../director/ShotMaterialEditor";
 import { VideoContextPanel } from "../director/VideoContextPanel";
@@ -165,6 +167,7 @@ export function ProductionPage({
   }, [h3Job?.id, h3Job?.status, refreshWorkflowProfile]);
   const [tab, setTab] = useState<DrawerTab>("layout");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const { revision: voiceRevision } = useLibraryRevision(active);
   const [voiceAssets, setVoiceAssets] = useState<LibraryAsset[]>([]);
   const [draftVoiceRefs, setDraftVoiceRefs] = useState<ShotVoiceRef[]>([]);
   const [selectedVoiceId, setSelectedVoiceId] = useState("");
@@ -307,7 +310,7 @@ export function ProductionPage({
     return () => {
       cancelled = true;
     };
-  }, [active, projectId]);
+  }, [active, projectId, voiceRevision]);
 
   useEffect(() => {
     if (!selected) {
@@ -475,11 +478,12 @@ export function ProductionPage({
     setVoiceRefsDirty(true);
   };
 
+  const budget = voiceBudget(draftVoiceRefs, voiceAssets, voiceAssetById.get(selectedVoiceId));
   const addVoiceRef = () => {
     if (!selectedVoiceId || draftVoiceRefs.length >= 3) return;
     if (draftVoiceRefs.some((ref) => ref.asset_id === selectedVoiceId)) return;
     const asset = voiceAssetById.get(selectedVoiceId);
-    if (!asset) return;
+    if (!asset || budget.over) return;
     updateVoiceRefs([
       ...draftVoiceRefs,
       {
@@ -1007,13 +1011,16 @@ export function ProductionPage({
                         <button
                           type="button"
                           className="btn secondary"
-                          disabled={!selectedVoiceId || busy || jobActive || Boolean(selected.source_audio_path)}
+                          disabled={!selectedVoiceId || budget.over || busy || jobActive || Boolean(selected.source_audio_path)}
                           onClick={addVoiceRef}
                         >
                           Add Voice
                         </button>
                       </div>
 
+                      {!selected.source_audio_path && <small role={budget.over ? "alert" : undefined}>
+                        {selectedVoiceId ? "With selected voice" : "Linked voices"} · {budget.text}
+                      </small>}
                       {draftVoiceRefs.length === 0 ? (
                         <p className="empty-copy">No Voice references selected.</p>
                       ) : (

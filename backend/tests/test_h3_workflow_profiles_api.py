@@ -271,3 +271,18 @@ def test_analysis_survives_object_info_failure_with_warning(
         item["code"] == "object_info_unavailable"
         for item in response.json()["issues"]
     )
+
+
+@pytest.mark.parametrize("key", ["prompt", "output"])
+def test_import_api_request_envelope(profile_client, sample_api_json, key):
+    envelope = {key: json.loads(sample_api_json), "client_id": "test", "workflow": {"nodes": []}}
+    import_id = _import(profile_client, json.dumps(envelope).encode())
+    mapping = _select_output_and_mapping(profile_client, import_id)
+    assert mapping["inputs"]["h3_node_id"] == "136"
+
+
+def test_canvas_json_explains_export(profile_client):
+    response = profile_client.post("/api/workflow-profiles/h3/imports",
+        files={"workflow": ("canvas.json", b'{"nodes":[],"links":[]}', "application/json")})
+    assert response.status_code == 400
+    assert "Export (API)" in response.text

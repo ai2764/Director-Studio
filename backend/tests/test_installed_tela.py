@@ -346,7 +346,7 @@ async def test_director_waits_for_completed_tela_cleanup(catalog, monkeypatch):
     assert result == {"model": "qwen3.8-27b", "reply": "A slow pan."}
 
 @pytest.mark.parametrize("external_llm,external_vision,tela,count", [
-    (True, False, False, 0), (True, True, True, 5), (False, True, False, 1),
+    (True, True, False, 0), (True, False, False, 0), (True, True, True, 5), (False, True, False, 1),
     (False, False, False, 2), (False, True, True, 6), (False, False, True, 7)])
 def test_service_ownership(monkeypatch, tmp_path, external_llm, external_vision, tela, count):
     monkeypatch.setattr(models.settings, "first_shot_llm_root", tmp_path)

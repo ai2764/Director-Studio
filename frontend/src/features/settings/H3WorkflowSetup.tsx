@@ -273,7 +273,7 @@ export function H3WorkflowSetup({ active = true }: { active?: boolean }) {
         {error ? <div className="banner error" role="alert" tabIndex={-1} ref={errorRef}>{error}</div> : null}
         <section className="section-card" aria-labelledby="custom-h3-title">
           <h2 id="custom-h3-title" className="section-card-title">Custom H3 Workflows</h2>
-          <p className="field-hint">Import a ComfyUI API JSON. Director Studio leaves the internal graph unchanged and only connects its input and final-video boundaries.</p>
+          <p className="field-hint">Run your H3 workflow in the connected ComfyUI first, including any custom nodes. Choose Export (API) and import that JSON here. Select the final video output connected to MiniMaxH3ReferenceToVideo.</p>
           <label className="field"><span>Import Workflow</span><input type="file" accept=".json,application/json" disabled={busy} onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";

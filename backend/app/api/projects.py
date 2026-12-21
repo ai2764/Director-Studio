@@ -13,6 +13,7 @@ import base64
 import io
 import json
 import logging
+import math
 import re
 import shutil
 import uuid
@@ -395,10 +396,15 @@ def _validate_voice_refs(shot: Shot) -> list[tuple[ShotVoiceRef, LibraryAsset, P
             duration = float((asset.meta or {}).get("duration_s"))
         except (TypeError, ValueError) as exc:
             raise ValueError(f"Voice asset duration is invalid: {ref.asset_id}") from exc
+        if not math.isfinite(duration) or duration <= 0:
+            raise ValueError(f"Voice asset duration is invalid: {ref.asset_id}")
         total_duration += duration
         resolved.append((ref, asset, path))
     if total_duration > 15.0:
-        raise ValueError("Voice reference total duration must not exceed 15 seconds")
+        raise ValueError(
+            "Voice reference total duration must not exceed 15 seconds. "
+            f"Selected {total_duration:.3f} seconds. Choose a shorter clip or remove a voice."
+        )
     return resolved
 
 

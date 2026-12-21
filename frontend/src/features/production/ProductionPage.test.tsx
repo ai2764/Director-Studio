@@ -837,6 +837,11 @@ describe("ProductionPage prompt refresh", () => {
       target: { value: "voi_mia" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Add Voice" }));
+    vi.mocked(listLibraryAssets).mockResolvedValue([mia, { ...mia, id: "voi_tao", name: "Tao" }]);
+    window.dispatchEvent(new Event("ds:library-changed"));
+    await screen.findByRole("option", { name: "Tao" });
+    fireEvent.change(screen.getByLabelText("Add Voice reference"), { target: { value: "voi_tao" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Voice" }));
     fireEvent.click(screen.getByRole("button", { name: "Save Voice refs" }));
 
     await waitFor(() =>
@@ -849,6 +854,7 @@ describe("ProductionPage prompt refresh", () => {
             speaker: "Mia",
             notes: "",
           },
+          { asset_id: "voi_tao", audio_index: 2, file_key: "reference", speaker: "Tao", notes: "" },
         ],
       }),
     );

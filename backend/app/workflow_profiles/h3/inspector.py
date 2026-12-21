@@ -197,6 +197,9 @@ def _numeric_node_key(candidate: H3NodeCandidate) -> tuple[int, int | str]:
 
 
 def _looks_video_capable(candidate: H3NodeCandidate) -> bool:
+    # Terminal savers may write files to history without returning any sockets.
+    if not candidate.output_types and candidate.class_type in {"SaveVideo", "VHS_VideoCombine"}:
+        return True
     return any(
         part in output_type.casefold()
         for output_type in candidate.output_types
@@ -340,7 +343,10 @@ def _inspect_h3_workflow(
             issues.append(
                 H3AnalysisIssue(
                     code="missing_output_candidate",
-                    message="No terminal video output candidates were found",
+                    message=(
+                        "No terminal video output found. Check the video saver and custom "
+                        "nodes in the connected ComfyUI, run the workflow there, then use Export (API)."
+                    ),
                 )
             )
         return H3WorkflowAnalysis(
