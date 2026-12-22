@@ -1,0 +1,74 @@
+[
+  {
+    "path": "diffusion_models/qwen_image_2512_fp8_e4m3fn.safetensors",
+    "bytes": 20430679144,
+    "sha256": "5dc80554d5d83390046a2f4a94ece06afb7700bf7b0aaf8bde9769793875876b",
+    "url": "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/diffusion_models/qwen_image_2512_fp8_e4m3fn.safetensors",
+    "kinds": [
+      "actors"
+    ]
+  },
+  {
+    "path": "diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors",
+    "bytes": 20533762817,
+    "sha256": "c9fdc158e46d3b61ef75f21ae866ca2fe808bf4a53643120d1c1e87c19280a4e",
+    "url": "https://huggingface.co/Comfy-Org/Qwen-Image-Edit/resolve/f68ace85e60b4a02a323e394253731947657b7d2/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors",
+    "kinds": [
+      "actors",
+      "scenes",
+      "props"
+    ]
+  },
+  {
+    "path": "loras/Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors",
+    "bytes": 1698951104,
+    "sha256": "ad12117461cb41e2ea637fec8df6392ce8e8550c47fbe2b829ed3deb98262066",
+    "url": "https://huggingface.co/lightx2v/Qwen-Image-2512-Lightning/resolve/4609161e308ce82018a42c2a0c9b107e865bb751/Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors",
+    "kinds": [
+      "actors"
+    ]
+  },
+  {
+    "path": "loras/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+    "bytes": 849608296,
+    "sha256": "22226e8d05d354bb356627d428809f5afd7819399b077238a2b70a82883a904f",
+    "url": "https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/107d238d68b8387e32843d0b4a2e24ceb0d3ad86/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+    "kinds": [
+      "actors",
+      "scenes",
+      "props"
+    ]
+  },
+  {
+    "path": "loras/qwen-image-edit-2511-multiple-angles-lora.safetensors",
+    "bytes": 295140688,
+    "sha256": "42426ded4e25fd22879d9e198b857556445ef4ca56e8da3246d0345155bb6765",
+    "url": "https://huggingface.co/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA/resolve/e3066224ab74263f4a5b6179cd1a3b0a15577e44/qwen-image-edit-2511-multiple-angles-lora.safetensors",
+    "kinds": [
+      "scenes",
+      "props"
+    ]
+  },
+  {
+    "path": "text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+    "bytes": 9384670680,
+    "sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4",
+    "url": "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+    "kinds": [
+      "actors",
+      "scenes",
+      "props"
+    ]
+  },
+  {
+    "path": "vae/qwen_image_vae.safetensors",
+    "bytes": 253806246,
+    "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+    "url": "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors",
+    "kinds": [
+      "actors",
+      "scenes",
+      "props"
+    ]
+  }
+]

@@ -66,15 +66,52 @@ def _stored_upload_name(item: object) -> str:
     return str(item.get("cloud_name") or "").strip()
 
 
-def _repair_save_video_dynamic_codec(
+_MODEL_FIELDS = ("vae_name", "unet_name", "ckpt_name", "clip_name", "lora_name")
+
+
+def _relative_model_path(value: object) -> str | None:
+    if not isinstance(value, str) or ":" in value or "\x00" in value:
+        return None
+    path = value.replace("\\", "/")
+    return path if all(part not in {"", ".", ".."} for part in path.split("/")) else None
+
+
+def _matching_model(value: object, options: object) -> str | None:
+    """Use the server's exact spelling, never guess a variant or pick between copies."""
+    path = _relative_model_path(value)
+    if not path or not isinstance(options, list):
+        return None
+    matches = {
+        option: normalized
+        for option in options
+        if (normalized := _relative_model_path(option))
+        and normalized.rsplit("/", 1)[-1] == path.rsplit("/", 1)[-1]
+    }
+    exact = [option for option, normalized in matches.items() if normalized == path]
+    if len(exact) == 1:
+        return exact[0]
+    return next(iter(matches)) if len(matches) == 1 else None
+
+
+def _repair_workflow_inputs(
     graph: dict[str, Any], errors: list[Any]
 ) -> dict[str, Any] | None:
-    """Bridge the old and new ComfyUI SaveVideo API input layouts."""
+    """Apply catalog paths and SaveVideo compatibility fixes only to the temporary graph."""
 
     repaired = copy.deepcopy(graph)
     changed = False
     for error in errors:
         if not isinstance(error, dict):
+            continue
+        field = error.get("field")
+        if error.get("code") == "unknown_enum_value" and field in _MODEL_FIELDS:
+            node = repaired.get(str(error.get("node_id")))
+            inputs = node.get("inputs") if isinstance(node, dict) else None
+            if isinstance(inputs, dict):
+                match = _matching_model(inputs.get(field), error.get("valid_options"))
+                if match and match != inputs.get(field):
+                    inputs[field] = match
+                    changed = True
             continue
         if (
             error.get("code") != "required_input_missing"
@@ -102,6 +139,15 @@ def format_validation_errors(payload: dict[str, Any]) -> str:
     for item in payload.get("errors") or []:
         if isinstance(item, dict):
             message = item.get("message") or item.get("error") or item
+            if item.get("field") in _MODEL_FIELDS and item.get("code") in (
+                "unknown_enum_value", "no_options_available"
+            ):
+                message = (
+                    f"Node {item.get('node_id')}, {item['field']}: "
+                    f"{item.get('message') or 'No unique model match'}. "
+                    "Check the model in the connected ComfyUI. Install the missing file "
+                    "or select the exact model path there and export the API workflow again."
+                )
         else:
             message = item
         messages.append(str(message))
@@ -110,36 +156,6 @@ def format_validation_errors(payload: dict[str, Any]) -> str:
         ensure_ascii=False,
     )
     return f"MCP workflow validation failed: {detail}"
-
-
-def _repair_save_video_dynamic_codec(
-    graph: dict[str, Any], errors: list[Any]
-) -> dict[str, Any] | None:
-    """Bridge the old and new ComfyUI SaveVideo API input layouts."""
-
-    repaired = copy.deepcopy(graph)
-    changed = False
-    for error in errors:
-        if not isinstance(error, dict):
-            continue
-        if (
-            error.get("code") != "required_input_missing"
-            or error.get("field") != "format.codec"
-        ):
-            continue
-        node_id = str(error.get("node_id") or "")
-        node = repaired.get(node_id)
-        if not isinstance(node, dict) or node.get("class_type") != "SaveVideo":
-            continue
-        inputs = node.get("inputs")
-        if not isinstance(inputs, dict) or "format.codec" in inputs:
-            continue
-        codec = inputs.get("codec")
-        if not isinstance(codec, str) or not codec:
-            continue
-        inputs["format.codec"] = codec
-        changed = True
-    return repaired if changed else None
 
 
 @dataclass(frozen=True)
@@ -399,7 +415,7 @@ class ComfyMcpClient:
             {"workflow_path": str(workflow_path)},
         )
         if payload.get("valid") is not True:
-            repaired = _repair_save_video_dynamic_codec(
+            repaired = _repair_workflow_inputs(
                 graph,
                 payload.get("errors") or [],
             )

@@ -28,7 +28,9 @@ class Settings(BaseSettings):
     projects_dir: Path = _DEFAULT_DATA_DIR / "projects"
     workflow_profiles_dir: Path = _DEFAULT_DATA_DIR / "workflow_profiles"
     workflows_dir: Path = Path(__file__).resolve().parents[1] / "workflows"
-    h3_builtin_workflow: Literal["h3_ref2va.api.json", "h3_ref2va_fast4.api.json"] = "h3_ref2va.api.json"
+    h3_builtin_workflow: Literal[
+        "h3_ref2va.api.json", "h3_ref2va_fast4.api.json", "h3_ref2va_pika6.api.json"
+    ] = "h3_ref2va.api.json"
 
     # Explicit standalone route when the active graph requires Motion Context.
     h3_standalone_profile_id: str = ""
@@ -83,6 +85,11 @@ class Settings(BaseSettings):
     llm_provider: Literal[
         "ollama", "lm-studio", "llama-swap", "openai-compatible"
     ] = "ollama"
+    first_shot_external_model: str = ""
+    first_shot_tela: bool = True
+    first_shot_vision_key: str | None = None
+    first_shot_external_comfy: bool = False
+    first_shot_llm_root: Path | None = None
     llm_base_url: str = ""
     llm_api_key: str | None = None
     llm_timeout_sec: float = 600.0
@@ -152,6 +159,15 @@ class Settings(BaseSettings):
             Path(configured["library_root"]) / "actors",
         )
         return configured
+
+    @model_validator(mode="after")
+    def _select_installed_h3_workflow(self) -> "Settings":
+        # The installer sets the runtime root even for an external Director.
+        # Use the typed service flags so DS_FIRST_SHOT_EXTERNAL_COMFY=false works.
+        if (self.first_shot_llm_root and not self.first_shot_external_comfy
+                and "h3_builtin_workflow" not in self.model_fields_set):
+            self.h3_builtin_workflow = "h3_ref2va_pika6.api.json"
+        return self
 
     @property
     def gpt_bridge_configured(self) -> bool:

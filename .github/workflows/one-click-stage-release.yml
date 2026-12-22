@@ -1,0 +1,69 @@
+name: Stage verified one-click downloads
+on:
+  push:
+    branches: [feat/one-click-installer]
+    paths: ['installer/firstshot/ci/release.json']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    if: github.repository == 'ai2764/Director-Studio'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows, linux]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: installer/firstshot/ci
+      - name: Verify the original build and stage assets in an existing draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PLATFORM: ${{ matrix.platform }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          plan=installer/firstshot/ci/release.json
+          version=$(jq -er '.version' "$plan")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="installer-v$version"
+          sha=$(jq -er '.commit' "$plan")
+          run=$(jq -er '.run' "$plan")
+          release=$(jq -er '.draft' "$plan")
+          artifact=$(jq -er --arg p "$PLATFORM" '.artifacts[$p].id' "$plan")
+          digest=$(jq -er --arg p "$PLATFORM" '.artifacts[$p].sha256' "$plan")
+          [[ "$run" =~ ^[0-9]+$ && "$artifact" =~ ^[0-9]+$ && "$release" =~ ^[0-9]+$ ]]
+          [[ "$digest" =~ ^[a-f0-9]{64}$ && "$sha" =~ ^[a-f0-9]{40}$ ]]
+          check_draft() {
+            gh api "repos/$GH_REPO/releases/$release" | jq -e --arg tag "$tag" --arg sha "$sha" \
+              '.draft and .prerelease and .tag_name == $tag and .target_commitish == $sha'
+          }
+          check_draft
+          gh api "repos/$GH_REPO/actions/runs/$run" | jq -e --arg sha "$sha" \
+            '.head_sha == $sha and .head_branch == "feat/one-click-installer" and
+             .path == ".github/workflows/one-click.yml" and .event == "push" and .conclusion == "success"'
+          gh api "repos/$GH_REPO/actions/artifacts/$artifact" | jq -e --argjson run "$run" \
+            --arg name "DirectorStudio-$version-$PLATFORM-x64" --arg hash "sha256:$digest" \
+            '.workflow_run.id == $run and .name == $name and .digest == $hash and (.expired | not)'
+          gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > original.zip
+          echo "$digest  original.zip" | sha256sum -c -
+          unzip -q original.zip -d files
+          cd files
+          sha256sum --strict -c SHA256SUMS.txt
+          if [[ "$PLATFORM" == windows ]]; then
+            stem="DirectorStudio-$version-windows-x64"
+            files=("DirectorStudio-Setup-$version-windows-x64.exe" "$stem.part01" "$stem.part02")
+          else
+            stem="DirectorStudio-$version-linux-x86_64"
+            files=("DirectorStudio-Setup-$version-linux-x86_64.sh" "$stem.part01" "$stem.part02" "$stem.part03")
+          fi
+          manifest="$stem-SHA256SUMS.txt"
+          sha256sum "${files[@]}" > "$manifest"
+          diff <(sort "$manifest") <(sort SHA256SUMS.txt)
+          check_draft
+          gh release upload "$tag" "$manifest" "${files[@]}"

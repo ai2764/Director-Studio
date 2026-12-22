@@ -13,6 +13,7 @@ import base64
 import io
 import json
 import logging
+import math
 import re
 import shutil
 import uuid
@@ -395,10 +396,15 @@ def _validate_voice_refs(shot: Shot) -> list[tuple[ShotVoiceRef, LibraryAsset, P
             duration = float((asset.meta or {}).get("duration_s"))
         except (TypeError, ValueError) as exc:
             raise ValueError(f"Voice asset duration is invalid: {ref.asset_id}") from exc
+        if not math.isfinite(duration) or duration <= 0:
+            raise ValueError(f"Voice asset duration is invalid: {ref.asset_id}")
         total_duration += duration
         resolved.append((ref, asset, path))
     if total_duration > 15.0:
-        raise ValueError("Voice reference total duration must not exceed 15 seconds")
+        raise ValueError(
+            "Voice reference total duration must not exceed 15 seconds. "
+            f"Selected {total_duration:.3f} seconds. Choose a shorter clip or remove a voice."
+        )
     return resolved
 
 
@@ -2155,8 +2161,10 @@ async def submit_shot_endpoint(
             tela_endpoint(motion=has_context)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        if shot.voice_refs or shot.source_audio_path:
-            raise HTTPException(400, "Tela supports generated audio. Remove Voice references or locked source audio.")
+        if shot.voice_refs:
+            raise HTTPException(400, "Switch to a ComfyUI workflow with audio inputs to keep Voice references. Tela generates its own audio.")
+        if shot.source_audio_path:
+            raise HTTPException(400, "Tela generates its own audio. Remove locked source audio to use Tela.")
     if settings.video_context_enabled:
         from ..core.projects.video_context import video_context_status
         context_blocks = video_context_status(shot, provider=h3_provider)["blocked_reasons"]

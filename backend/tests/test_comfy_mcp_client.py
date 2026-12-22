@@ -565,3 +565,56 @@ async def test_fetch_outputs_reads_downloaded_files_before_temp_cleanup():
     assert outputs[0].data == b"video-bytes"
     output_dir = Path(session.calls[0][1]["out_dir"])
     assert not output_dir.exists()
+
+
+@pytest.mark.asyncio
+async def test_model_subfolders_and_codec_revalidated_together_before_one_submission():
+    original = {
+        "119": {"class_type": "VAELoader", "inputs": {"vae_name": "v.safetensors"}},
+        "127": {"class_type": "UNETLoader", "inputs": {"unet_name": "a/u.gguf"}},
+        "92": {"class_type": "SaveVideo", "inputs": {"codec": "auto"}},
+    }
+    errors = [
+        {"node_id": "119", "field": "vae_name", "code": "unknown_enum_value",
+         "valid_options": ["other.safetensors", r"H3\v.safetensors"]},
+        {"node_id": "127", "field": "unet_name", "code": "unknown_enum_value",
+         "valid_options": [r"a\u.gguf", "b/u.gguf"]},
+        {"node_id": "92", "field": "format.codec", "code": "required_input_missing"},
+    ]
+    def check(name, args):
+        graph = json.loads(Path(args["workflow_path"]).read_text(encoding="utf-8"))
+        assert graph["119"]["inputs"]["vae_name"] == r"H3\v.safetensors"
+        assert graph["127"]["inputs"]["unet_name"] == r"a\u.gguf"
+        assert graph["92"]["inputs"]["format.codec"] == "auto"
+        return _result({"valid": True} if name == "validate_workflow" else
+                       {"status": "queued", "prompt_id": "ok"})
+
+    session = FakeToolSession([_result({"valid": False, "errors": errors}), check, check])
+    assert await ComfyMcpClient(session=session).submit_workflow(original) == "ok"
+    assert [call[0] for call in session.calls] == ["validate_workflow", "validate_workflow", "run_workflow"]
+    assert original["119"]["inputs"]["vae_name"] == "v.safetensors"
+    assert "format.codec" not in original["92"]["inputs"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("options", [[], ["a/v.pt", "b/v.pt"], ["../v.pt"], ["v-fp16.pt"], None])
+async def test_model_errors_never_guess_from_ambiguous_or_partial_lists(options):
+    graph = {"1": {"class_type": "VAELoader", "inputs": {"vae_name": "v.pt"}}}
+    error = {"node_id": "1", "field": "vae_name", "code": "unknown_enum_value",
+             "valid_options": options, "suggestions": ["a/v.pt"], "message": "invalid model"}
+    session = FakeToolSession([_result({"valid": False, "errors": [error]})])
+    with pytest.raises(ComfyMcpError, match="connected ComfyUI"):
+        await ComfyMcpClient(session=session).submit_workflow(graph)
+    assert len(session.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_model_repair_still_requires_successful_validation():
+    graph = {"1": {"class_type": "VAELoader", "inputs": {"vae_name": "v.pt"}}}
+    error = {"node_id": "1", "field": "vae_name", "code": "unknown_enum_value",
+             "valid_options": ["a/v.pt"], "message": "invalid model"}
+    session = FakeToolSession([_result({"valid": False, "errors": [error]}),
+                               _result({"valid": False, "errors": ["still invalid"]})])
+    with pytest.raises(ComfyMcpError, match="still invalid"):
+        await ComfyMcpClient(session=session).submit_workflow(graph)
+    assert [call[0] for call in session.calls] == ["validate_workflow"] * 2

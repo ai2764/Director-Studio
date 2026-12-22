@@ -221,6 +221,22 @@ async def import_h3_workflow(
         )
     if not isinstance(graph, dict):
         return _error(400, "invalid_workflow_json", "Workflow JSON must be an object")
+    # ComfyUI /prompt requests and graphToPrompt results can wrap the API graph.
+    # Discard unrelated canvas and client metadata. A node ID can itself be "prompt".
+    for key in ("prompt", "output"):
+        nested = graph.get(key)
+        if isinstance(nested, dict) and nested and all(
+            isinstance(node, dict) and isinstance(node.get("class_type"), str)
+            for node in nested.values()
+        ):
+            graph = nested
+            break
+    if isinstance(graph.get("nodes"), list):
+        return _error(
+            400, "invalid_workflow",
+            "This is a ComfyUI canvas. Open it in ComfyUI and use Export (API), "
+            "then import that JSON file here.",
+        )
     try:
         analysis = inspect_h3_workflow(graph)
         structural_issues = [

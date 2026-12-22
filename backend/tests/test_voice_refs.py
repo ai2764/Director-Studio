@@ -327,3 +327,24 @@ def test_submit_rejects_native_audio_instead_of_using_private_lock(
     assert "official H3" in response.text
     assert "locked source audio" in response.text
     assert started == []
+
+
+def test_add_second_voice_and_reject_over_budget_without_losing_links(client, voice_ref_env):
+    project = create_project("P", "Mia and Tao", authoring_mode="shot_workspace")
+    shot = _shot(project.id)
+    save_shot(shot)
+    project.shot_ids = [shot.id]
+    save_project(project)
+    url = f"/api/shot-workspace/shots/{shot.id}/voice-references"
+    refs = []
+    for index, (name, seconds) in enumerate([("mia", 8), ("tao", 7), ("extra", 2)], 1):
+        _seed_voice(project.id, asset_id="voi_" + name, duration_s=seconds)
+        new = dict(asset_id="voi_" + name, audio_index=index, file_key="reference", speaker=name)
+        response = client.put(url, json={"expected_refs": refs, "voice_refs": [*refs, new]})
+        if index < 3:
+            assert response.status_code == 200, response.text
+            refs = response.json()["voice_refs"]
+            assert len(refs) == index
+    assert response.status_code == 409
+    assert "17.000 seconds" in response.text
+    assert client.put(url, json={"expected_refs": refs, "voice_refs": refs}).status_code == 200

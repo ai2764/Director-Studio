@@ -1,5 +1,6 @@
 """A single editable shot brief; no general Agent history, casting or vision."""
 import json
+import re
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -65,6 +66,54 @@ words; the description may describe delivery without repeating those words verba
 Do not invent speech to fill the clip.
 The output is an editable suggestion; it is not user approval or a saved prompt.
 """
+
+
+_QUOTE_PAIRS = (('"', '"'), ('“', '”'), ("‘", "’"), ("「", "」"), ("『", "』"), ("«", "»"))
+
+
+class _CueFormatError(ValueError):
+    pass
+
+
+def _explicit_quote(speaker, words, sources):
+    # A quoted sign or a different speaker is not evidence for a new cue.
+    lead = re.compile(
+        rf"(?<!\w){re.escape(speaker)}\s+(?:says|asks|replies|whispers|shouts)(?:\s*[:,])?\s*",
+        re.IGNORECASE,
+    )
+    return any(
+        source.startswith(left + words + right, match.end())
+        for source in sources for match in lead.finditer(source)
+        for left, right in _QUOTE_PAIRS
+    )
+
+
+def _verified_dialogue(values, scene_id, saved_cues, sources):
+    """Keep exact authored words. Only unwrap matching, source-backed cue delimiters."""
+    from .dialogue import parse_cues
+    try:
+        cues = parse_cues(values, scene_id)
+    except ValueError as exc:
+        raise _CueFormatError("Use Speaker [Language]: exact spoken words.") from exc
+
+    verified = []
+    for original, line in zip(values, cues, strict=True):
+        speaker, language, text = line.speaker_name, line.language, line.text
+        if (speaker, language, text) in saved_cues:
+            verified.append(original)
+            continue
+        if len(text) > 2 and (text[0], text[-1]) in _QUOTE_PAIRS:
+            words = text[1:-1].strip()
+            if words and ((speaker, language, words) in saved_cues or (
+                not any(saved_text == words for _, _, saved_text in saved_cues)
+                and _explicit_quote(speaker, words, sources)
+            )):
+                verified.append(f"{speaker} [{language}]: {words}")
+                continue
+        if not any(text in source for source in sources):
+            raise ValueError("The refinement changed or invented dialogue")
+        verified.append(original)
+    return verified
 
 
 def inputs(shot):
@@ -178,6 +227,8 @@ words and no saved dialogue lines exist. Directions, action descriptions, refere
 notes, greetings to the assistant and 'no dialogue' are not spoken lines. Never
 copy speech from an adjacent shot. Every proposed line must preserve literal words
 from the current user's description/request or an existing saved dialogue line.
+Use Speaker [Language]: exact spoken words. Omit quotation marks surrounding the
+spoken line in the brief. Preserve punctuation within the line.
 
 PRIORITY: The latest new_request/amendment overrides superseded content in the
 current shot's description and camera fields. Keep the newly requested action,
@@ -193,20 +244,20 @@ requested changes remain in the description AND all returned camera fields.
     request[instruction_key] = request.pop(instruction_key)
     raw = await provider.complete_shot_description(instructions, json.dumps(request, ensure_ascii=False), schema=schema)
     result = RefinedDescription.model_validate(_extract_json_payload(raw))
-    from .dialogue import parse_cues
     saved_cues = {(line.speaker_name, line.language, line.text) for line in shot.dialogue_lines or []}
+
     def check_dialogue(candidate):
-        cues = parse_cues(candidate.dialogue, shot.scene_id)
-        if any(line.text not in description and line.text not in amendment
-               and (line.speaker_name, line.language, line.text) not in saved_cues for line in cues):
-            raise ValueError("The refinement changed or invented dialogue")
+        candidate.dialogue = _verified_dialogue(
+            candidate.dialogue, shot.scene_id, saved_cues, (description, amendment)
+        )
+
     try:
         check_dialogue(result)
-    except ValueError:
+    except ValueError as issue:
         # Repair the whole draft, so invented speech is also removed from its prose.
         # The original user inputs remain authoritative; never certify a bad draft.
         repair = {**request, "repair": {
-            "reason": "The previous draft returned dialogue without a valid current-shot source or speaker/language cue.",
+            "reason": str(issue),
             "instruction": "Return a complete corrected draft. Remove invented speech from BOTH description and dialogue. If no exact spoken words were supplied and there are no saved dialogue lines, return dialogue: []. Preserve the original action, references and exact authored speech; never paraphrase or invent it.",
             "previous_candidate": result.model_dump(),
         }}
@@ -214,8 +265,17 @@ requested changes remain in the description AND all returned camera fields.
         result = RefinedDescription.model_validate(_extract_json_payload(raw))
         try:
             check_dialogue(result)
+        except _CueFormatError as exc:
+            raise ValueError(
+                "The assistant could not format the dialogue after one correction. Your original brief was kept. "
+                "Open Duration and dialogue and enter one line per speaker as Speaker [Language]: exact spoken words."
+            ) from exc
         except ValueError as exc:
-            raise ValueError("The assistant still changed or invented dialogue after one automatic correction. No refinement was applied; your original brief and dialogue were kept.") from exc
+            raise ValueError(
+                "The assistant changed or invented dialogue after one correction. Your original brief and dialogue "
+                "were kept. Check the exact wording and punctuation in Duration and dialogue. "
+                "To skip refinement, save the brief, link a reference and choose Write prompt & generate."
+            ) from exc
     if any(not getattr(result, key).strip() for key in ("shot_type", "camera_angle", "camera_motion", "composition")):
         raise ValueError("The refinement omitted camera fields and was not applied. Please retry.")
     if suggest_title and not result.title.strip():

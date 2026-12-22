@@ -1,0 +1,21 @@
+{
+  "tela": {
+    "run": 50415830458,
+    "sha": "8615a906e1833e484bf6cd301a3756032e8d0b1d",
+    "sources": {
+      "installer/firstshot/ci/native.py": "f6c78bf58155c731829d2f9449192588f8f161236e6dfafed4d7b2098f4116ce",
+      "installer/firstshot/ci/tela-motion.patch": "e22130e69812be1aa976bab7e50bd216f92e8b996bbc87db859691fdf66dbcc4",
+      "installer/firstshot/ci/cuda.json": "02b970ed80dbfba5d284cb2fa6da1406757d43be6536e1e574244d929a5c59a0",
+      "installer/fetch.py": "28abcf1518064bd9bcea2895fa3693b8eaf4cabbc43585514b736ce3dd7437d7"
+    }
+  },
+  "llama": {
+    "run": 50416005729,
+    "sha": "26f9bdbd58e9d44276a2a4ef120580a2d8b3633d",
+    "sources": {
+      "installer/firstshot/ci/llama.sh": "a644323941d1265b2732a5e64ab9e4e4dbd6859713ecdc1c4e2b7b6e25e0b6cc",
+      "installer/firstshot/ci/cuda.json": "02b970ed80dbfba5d284cb2fa6da1406757d43be6536e1e574244d929a5c59a0",
+      "installer/fetch.py": "28abcf1518064bd9bcea2895fa3693b8eaf4cabbc43585514b736ce3dd7437d7"
+    }
+  }
+}

@@ -17,8 +17,11 @@ export function telaShotIssue(shot: Shot | null, status: H3ProviderStatus | null
   const withContext = shot?.video_context && shot.video_context.mode !== "off";
   if (withContext && !status?.tela_motion_configured) return "Tela Motion Context needs a configured motion endpoint.";
   if (!withContext && !status?.tela_configured) return "Standalone Tela generation needs a configured Tela endpoint.";
-  if (shot?.voice_refs?.length || shot?.source_audio_path) {
-    return "Tela generates audio from the prompt. Clear the shot’s audio references to continue.";
+  if (shot?.voice_refs?.length) {
+    return "To keep your voice references, switch Provider to ComfyUI and use an H3 workflow with audio inputs. Tela generates its own audio.";
+  }
+  if (shot?.source_audio_path) {
+    return "Tela generates its own audio. Remove locked source audio to use Tela.";
   }
   return null;
 }

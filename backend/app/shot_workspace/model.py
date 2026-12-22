@@ -15,7 +15,7 @@ class WorkspaceModel:
         messages = [{"role": "system", "content": system}, {"role": "user", "content": text}]
         if images:
             messages[-1]["images"] = images
-        deadline = min(180, settings.llm_timeout_sec)
+        deadline = settings.llm_timeout_sec
         async with asyncio.timeout(deadline), self.adapter._input_budget(system + text, output_tokens=max_tokens, images=bool(images)):
             result = await self.adapter.client.chat_response(self.adapter.model, messages=messages, format=schema,
                 options={"num_predict": max_tokens, "temperature": 0.1}, **({"require_vision": True} if images else {}))

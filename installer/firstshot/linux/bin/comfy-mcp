@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+R=$(cd "$(dirname "$0")/.." && pwd)
+exec "$R/python/bin/python3" -I -B -c 'import sys; from comfy_mcp.server import main; sys.argv[0]="comfy-mcp"; sys.exit(main())' "$@"

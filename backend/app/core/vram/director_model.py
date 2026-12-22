@@ -61,6 +61,11 @@ def _write_persisted(provider: str, model: str) -> None:
 def get_director_model(provider_id: str | None = None) -> str:
     """Model name used for plan / chat / wake / unload."""
     provider = _active_provider(provider_id)
+    if provider == "llama-swap" and settings.first_shot_llm_root:
+        from ...first_run.models import director_model
+        return director_model()
+    if settings.first_shot_external_model and provider == "openai-compatible":
+        return settings.first_shot_external_model
     if _override and _override[0] == provider:
         return _override[1]
     persisted = _read_persisted()
@@ -92,6 +97,14 @@ def set_director_model(
         raise ValueError("model name must be non-empty")
 
     provider = _active_provider(provider_id)
+    if provider == "llama-swap" and settings.first_shot_llm_root:
+        if name != get_director_model(provider):
+            raise ValueError("This installation requires Qwen3.8 27B for AI Director.")
+        return name
+    if settings.first_shot_external_model and provider == "openai-compatible":
+        if name != settings.first_shot_external_model:
+            raise ValueError("Change the external model in Setup and test the connection first.")
+        return name
     _override = (provider, name)
     if persist:
         _write_persisted(provider, name)

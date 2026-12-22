@@ -22,6 +22,17 @@ const KINDS: { id: LibraryKind; label: string }[] = [
   { id: "voices", label: "Voices" },
 ];
 
+const generationHints = {
+  actors: "Generate an actor from text or a reference photo.",
+  scenes: "Generate multiple angles from a scene image.",
+  props: "Generate a reference sheet from a prop photo.",
+};
+export type GenerationKind = keyof typeof generationHints;
+
+function canGenerate(kind: LibraryKind): kind is GenerationKind {
+  return kind in generationHints;
+}
+
 function previewUrl(a: LibraryAsset): string | null {
   return assetPreviewUrl(a);
 }
@@ -30,10 +41,12 @@ export function LibraryPage({
   lockedKind,
   mobile = false,
   importOwnedByParent = false,
+  onGenerate,
 }: {
   lockedKind?: LibraryKind;
   mobile?: boolean;
   importOwnedByParent?: boolean;
+  onGenerate?: (kind: GenerationKind) => void;
 } = {}) {
   const { projectId, project } = useProject();
   const [kind, setKind] = useState<LibraryKind>(lockedKind ?? "actors");
@@ -149,12 +162,19 @@ export function LibraryPage({
       </div>}
 
       {!projectId ? <p className="empty-copy">Select a project to browse its library.</p> :
-        (lockedKind ? KINDS.filter((item) => item.id === lockedKind) : KINDS).map((category) => <section className="library-category-section" key={category.id} aria-label={category.label}>
+        (lockedKind ? KINDS.filter((item) => item.id === lockedKind) : KINDS).map((category) => {
+          const generationKind = onGenerate && canGenerate(category.id) ? category.id : null;
+          return <section className="library-category-section" key={category.id} aria-label={category.label}>
           <header className="library-category-heading"><div><span className="library-category-icon"><StudioIcon name={category.id === "costumes" ? "props" : category.id} size={20} /></span>
             <h2>{category.label}</h2><span className="library-category-count">{visibleAssets.filter((asset) => asset.kind === category.id).length}</span></div>
-            {!lockedKind && !importOwnedByParent && <button type="button" className="asset-section-import" aria-label={`Import ${category.label}`} onClick={() => { setKind(category.id); setShowImport(true); }}><StudioIcon name="upload" /><span>Import</span></button>}
+            {!lockedKind && !importOwnedByParent && <div className="library-category-actions">
+              {generationKind && <button type="button" className="asset-section-import asset-section-generate"
+                aria-label={`Generate ${category.label}`} title={generationHints[generationKind]}
+                onClick={() => onGenerate?.(generationKind)}><StudioIcon name="wand" /><span>Generate</span></button>}
+              <button type="button" className="asset-section-import" aria-label={`Import ${category.label}`} onClick={() => { setKind(category.id); setShowImport(true); }}><StudioIcon name="upload" /><span>Import</span></button>
+            </div>}
           </header>
-          {!visibleAssets.some((asset) => asset.kind === category.id) && <p className="library-category-empty">{query.trim() ? "No matches in this section." : "No assets yet. Import a reference to get started."}</p>}
+          {!visibleAssets.some((asset) => asset.kind === category.id) && <p className="library-category-empty">{query.trim() ? "No matches in this section." : generationKind ? generationHints[generationKind] : "No assets yet. Import a reference to get started."}</p>}
           <div className="library-grid">
           {visibleAssets.filter((asset) => asset.kind === category.id).map((a) => {
             const thumb = previewUrl(a);
@@ -253,7 +273,8 @@ export function LibraryPage({
               </article>
             );
           })}
-        </div></section>)}
+        </div></section>;
+        })}
 
       {assets.length > 0 && !visibleAssets.length && <p className="empty-copy">No matching assets. Try another name or description.</p>}
 

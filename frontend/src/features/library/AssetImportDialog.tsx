@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { describeUploadImage, importExternalAsset, type LibraryKind } from "./api";
+import { describeUploadImage, importExternalAsset, type LibraryAsset, type LibraryKind } from "./api";
 
 const KIND_LABELS: Record<LibraryKind, string> = {
   actors: "Actors",
@@ -23,7 +23,7 @@ export function AssetImportDialog({
   kind: LibraryKind;
   projectId: string;
   onClose: () => void;
-  onImported: () => void;
+  onImported: (asset: LibraryAsset) => void;
 }) {
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
@@ -97,14 +97,14 @@ export function AssetImportDialog({
     setBusy(true);
     setError(null);
     try {
-      await importExternalAsset({
+      const imported = await importExternalAsset({
         file,
         kind,
         name: name.trim() || undefined,
         notes: notes.trim() || undefined,
         projectId,
       });
-      onImported();
+      onImported(imported);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {

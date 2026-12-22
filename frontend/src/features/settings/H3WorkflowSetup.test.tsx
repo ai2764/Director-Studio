@@ -118,6 +118,62 @@ it("uses workflow language and does not expose agent setup controls", async () =
   expect(screen.queryByRole("button", { name: /suggest/i })).toBeNull();
 });
 
+it("keeps a visible JSON receipt after resetting the native picker and reopening Settings", async () => {
+  const view = render(<H3WorkflowSetup />);
+  await screen.findByText("Built-in Official H3", { selector: "strong" });
+  const picker = screen.getByLabelText("Import Workflow") as HTMLInputElement;
+  const openPicker = vi.spyOn(picker, "click");
+  fireEvent.click(screen.getByRole("button", { name: "Import Workflow" }));
+  expect(openPicker).toHaveBeenCalledOnce();
+  const file = new File(["{}"], "custom.api.json", { type: "application/json" });
+  fireEvent.change(picker, { target: { files: [file] } });
+  expect(screen.getByText(/Importing custom\.api\.json/)).toBeTruthy();
+  await screen.findByLabelText("Final video node");
+  expect(picker.hidden).toBe(true);
+  expect(screen.getByText(/Imported custom\.api\.json/)).toBeTruthy();
+  expect(screen.getByText(/Choose a final video node in step 1/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Import Workflow" })).toBeTruthy();
+  fireEvent.change(picker, { target: { files: [] } });
+  expect(requests.filter(r => r.url.endsWith("/imports"))).toHaveLength(1);
+  view.unmount();
+  render(<H3WorkflowSetup />);
+  expect(await screen.findByText(/Imported custom\.api\.json/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Final video node"), { target: { value: "214" } });
+  await screen.findByLabelText("H3 generation node");
+  expect(screen.queryByText(/Choose a final video node in step 1/)).toBeNull();
+});
+
+it("reports a failed import by filename, then accepts the same file on retry", async () => {
+  render(<H3WorkflowSetup />);
+  await screen.findByText("Built-in Official H3", { selector: "strong" });
+  const picker = screen.getByLabelText("Import Workflow");
+  const file = new File(["{}"], "custom.api.json", { type: "application/json" });
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ message: "Invalid API graph" }), { status: 400 }));
+  fireEvent.change(picker, { target: { files: [file] } });
+  expect((await screen.findByRole("alert")).textContent).toContain("custom.api.json");
+  expect(screen.getByRole("alert").textContent).toContain("Invalid API graph");
+  expect(screen.queryByText(/Imported custom/)).toBeNull();
+  fireEvent.change(picker, { target: { files: [file] } });
+  expect(await screen.findByText(/Imported custom\.api\.json/)).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("shows an import issue instead of directing users to an empty output dropdown", async () => {
+  render(<H3WorkflowSetup />);
+  await screen.findByText("Built-in Official H3", { selector: "strong" });
+  const file = new File(["{}"], "missing-output.json", { type: "application/json" });
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(Response.json({ import_id: "imp-1", filename: file.name }))
+    .mockResolvedValueOnce(Response.json({
+      ...analysis(), compatibility: "unsupported", output_candidates: [],
+      issues: [{ code: "missing_output_candidate", message: "No terminal video output found." }],
+    }));
+  fireEvent.change(screen.getByLabelText("Import Workflow"), { target: { files: [file] } });
+  expect(await screen.findByText("No terminal video output found.")).toBeTruthy();
+  expect(screen.queryByLabelText("Final video node")).toBeNull();
+  expect(screen.queryByText(/Choose a final video node in step 1/)).toBeNull();
+});
+
 it("selects output first and shows node names before IDs", async () => {
   render(<H3WorkflowSetup />);
   const file = new File(["{}"], "custom.api.json", { type: "application/json" });

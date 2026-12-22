@@ -3,6 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // The installed launcher can choose a different loopback port at each start.
+      // Read the preference before painting, including when setup opens Studio.
+      (() => {
+        let mode;
+        try {
+          if (location.hostname === "127.0.0.1" || location.hostname === "localhost") {
+            mode = document.cookie.match(/(?:^|; *)dsAppearance=(light|dark)(?:;|$)/)?.[1];
+          }
+          mode ||= localStorage.getItem("dsAppearance");
+        } catch { /* Private browsing can disable storage. */ }
+        if (mode !== "light" && mode !== "dark") {
+          mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        document.documentElement.dataset.appearance = mode;
+      })();
+    </script>
+    <style>html[data-appearance="dark"] { color-scheme: dark; background: #1c1917; }</style>
     <title>Director Studio</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

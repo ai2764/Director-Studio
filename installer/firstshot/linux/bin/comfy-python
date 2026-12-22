@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+R=$(cd "$(dirname "$0")/.." && pwd)
+if test -x "$R/comfy-python/bin/python3"; then exec "$R/comfy-python/bin/python3" "$@"; fi
+export PYTHONPATH="$R/comfy-python"
+exec "$R/python/bin/python3" "$@"
