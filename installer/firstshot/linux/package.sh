@@ -26,14 +26,14 @@ for base, dirs, files in os.walk("Studio"):
         if name in {".env",".git","__pycache__","services.json","address.txt","instance.lock"} or p.suffix.lower() in {".safetensors",".pt",".ckpt",".part",".gguf",".ggml",".onnx",".db",".log",".pyc"}:
             raise ValueError(p)
 PY
-name=DirectorStudio-3.8.8-linux-x86_64
+name=DirectorStudio-3.8.9-linux-x86_64
 if command -v pigz >/dev/null; then compressor=(pigz -p 6 -1);else compressor=(gzip -1);fi
 tmp=$(mktemp -d "$out/.build.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 tar --owner=0 --group=0 --mode='u+rwX,go-rwx' --numeric-owner -cf - README.md launch.sh stop.sh Studio | "${compressor[@]}" | split --numeric-suffixes=1 -a 2 -b 1900M - "$tmp/$name.part"
 cd "$tmp"
 sha256sum "$name".part* > manifest
-script=DirectorStudio-Setup-3.8.8-linux-x86_64.sh
+script=DirectorStudio-Setup-3.8.9-linux-x86_64.sh
 sed -e '/^PART_HASHES$/r manifest' -e '/^PART_HASHES$/d' "$src/setup.sh.in" > "$script"
 chmod 755 "$script"
 bash -n "$script"

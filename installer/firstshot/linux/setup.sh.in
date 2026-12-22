@@ -6,7 +6,7 @@ test "$(uname -sm)" = "Linux x86_64" || { echo 'Requires Linux x86_64.' >&2; exi
 mode=${1:-install}
 case "$mode" in install|--no-open|--verify-only) ;; *) echo 'Use --verify-only to check local files or --no-open to install without launching.' >&2;exit 2;; esac
 target=${DS_INSTALL_DIR:-"$HOME/Director Studio"}
-url=https://github.com/ai2764/Director-Studio/releases/download/installer-v3.8.8
+url=https://github.com/ai2764/Director-Studio/releases/download/installer-v3.8.9
 parts=()
 work=""
 cleanup(){ if [[ -n "$work" && -d "$work" ]];then rm -rf -- "$work";fi; }

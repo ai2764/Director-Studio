@@ -1,10 +1,12 @@
-# Director Studio 3.8.8 for Linux
+# Director Studio 3.8.9 for Linux
 
 Sign in to GitHub and download the Linux artifact from the latest successful run linked in [PR #33](https://github.com/ai2764/Director-Studio/pull/33). Extract the whole ZIP. Keep the installer and all .part files together. Never mix parts from different runs.
 
 Setup and Studio start with your system theme. Use the moon or sun in the header to switch between Dark mode and Light mode. Your browser remembers your choice.
 
-**3.8.8 test build.** In Settings, open Workflows / H3 and click **Import Workflow**. Studio now shows the JSON filename while loading and after import. In step 1, choose the final video node. If the import fails, check the error for that file and retry with the corrected JSON.
+**3.8.9 test build.** Auto run now recognizes straight and curly quotes around the same words in a cue such as Mia says "Welcome to Director Studio!" A missing speaker or language gets a separate error. To skip refinement, put the action in the brief and the exact line in **Duration and dialogue**, for example `Mia [English]: Welcome to Director Studio!`. Click **Save**, link the picture and choose **Write prompt & generate**.
+
+**3.8.8 changes.** In Settings, open Workflows / H3 and click **Import Workflow**. Studio now shows the JSON filename while loading and after import. In step 1, choose the final video node. If the import fails, check the error for that file and retry with the corrected JSON.
 
 **3.8.7 changes.** To use Voice references, choose **ComfyUI** under Provider. The bundled ComfyUI now uses **Built-in H3 Pika Flex (6 steps)** with the same five model files as bundled Tela. If you previously selected a custom workflow, choose the built-in profile to try this setup. Keep the original model filenames. External ComfyUI, explicitly configured workflows and saved custom profiles keep their own settings. Tela generates new audio, including with Motion Context.
 

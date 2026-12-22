@@ -156,7 +156,7 @@ def build():
                     "/platform:x64", "/r:System.IO.Compression.dll",
                     "/r:System.IO.Compression.FileSystem.dll", "/out:" + str(launcher),
                     "/win32icon:" + str(files["director-studio.ico"]), str(out/"Setup.cs")], check=True)
-    setup = out / "DirectorStudio-Setup-3.8.8.exe"
+    setup = out / "DirectorStudio-Setup-3.8.9.exe"
     with setup.open("wb") as dest:
         for file in (launcher, payload):
             with file.open("rb") as src:
