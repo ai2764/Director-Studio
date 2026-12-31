@@ -30,6 +30,9 @@ Saved dialogue cues are authoritative; never invent, omit or reassign speech.
 voice_refs contains the selected voice assets' saved descriptions, speaker bindings,
 notes and Audio indices. Bind each voice to its named speaker using its exact
 <Audio N> tag; never turn a voice sample into new spoken words or swap speakers.
+A blank speaker is allowed. Use the brief, reference descriptions, voice notes and
+dialogue to identify the intended speaker only when clear. Otherwise keep the
+numbered voice reference without inventing a character or assigning it by order.
 If the brief asks for speech but supplies no cues, do not fabricate spoken words.
 """
 
@@ -40,6 +43,7 @@ def speech_protocol(shot, voices):
         "required_audio_tags": [f"<Audio {voice['audio_index']}>" for voice in voices],
         "subject_definitions_voice_bindings": [
             f"{voice['speaker']}: use <Audio {voice['audio_index']}> as this speaker's voice identity only."
+            if voice["speaker"] else f"Use <Audio {voice['audio_index']}> as a voice reference only."
             for voice in voices],
         "detailed_description_speech_sequence": [
             {"speaker":line.speaker_name, "language":line.language,
@@ -64,9 +68,6 @@ async def write_prompt(project_id, shot_id, *, model=None, revision_request=""):
     if not shot.script_beat.strip():
         raise ValueError("Enter a shot brief first.")
     captured = snapshot(shot)
-    for voice in captured["voices"]:
-        if not voice["speaker"]:
-            raise ValueError(f"Voice '{voice['name']}' does not identify a unique speaker. Name the voice asset or original file after the character, or set an optional Speaker override.")
     refs = captured["references"]
     if not refs or any(not ref["description"].strip() for ref in refs):
         raise ValueError("Select references and add their Library descriptions before writing a prompt.")

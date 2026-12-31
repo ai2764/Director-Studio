@@ -151,7 +151,14 @@ async def test_voice_binding_scope_conflicts_and_description_freshness(board, mo
     voice = store.create_external_voice_asset(name="Guide sample", notes="A calm speaking voice.",
         project_id=project.id,audio_bytes=b"synthetic-test-audio",audio_filename="sample.wav")
     ref = ShotVoiceRef(asset_id=voice.id,audio_index=1,speaker="Guide")
-    saved = await replace_voice_references(shot.id, VoiceReferences(voice_refs=[ref],expected_refs=[]))
+    unnamed = ref.model_copy(update={"speaker": ""})
+    await replace_voice_references(shot.id, VoiceReferences(voice_refs=[unnamed], expected_refs=[]))
+    writer = Model()
+    unassigned = await write_prompt(project.id, shot.id, model=writer)
+    assert writer.calls[0][1]["voice_refs"][0]["speaker"] == ""
+    assert "Use <Audio 1> as a voice reference only." in unassigned.prompt_sections.subject_definitions
+    assert prompt_check(unassigned)["valid"]
+    saved = await replace_voice_references(shot.id, VoiceReferences(voice_refs=[ref], expected_refs=[unnamed]))
     assert saved.voice_refs == [ref]
     with pytest.raises(Exception, match="Voice references changed"):
         await replace_voice_references(shot.id, VoiceReferences(voice_refs=[],expected_refs=[]))
