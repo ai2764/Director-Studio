@@ -202,8 +202,8 @@ async def submit_json_shot(
             tela_endpoint()
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        if shot.audio or audios:
-            raise HTTPException(400, "Tela supports generated audio. Remove the shot's audio references.")
+        if len(shot.audio) > 3 or len(audios) > 3:
+            raise HTTPException(400, "Tela supports up to three Voice references.")
     if selected_h3_provider == "minimax" and not str(
         settings.h3_minimax_api_key or ""
     ).strip():

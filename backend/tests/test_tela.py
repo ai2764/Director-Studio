@@ -7,6 +7,52 @@ from app.core.schemas import JobStatus
 from app.integrations.tela import TelaClient, tela_generation_frames
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("motion", [False, True])
+@pytest.mark.parametrize("count", [1, 2, 3])
+async def test_upstream_voice_request_preserves_order(monkeypatch, motion, count):
+    async def health(self, method, path, **kwargs):
+        assert (method, path) == ("GET", "/health")
+        return httpx.Response(200, json={"version": "0.6.3"})
+
+    monkeypatch.setattr(TelaClient, "request", health)
+    voices = ["lead", "guest", "narrator"][:count]
+    params = {
+        "prompt": " ".join(f"<Audio {i+1}>" for i in range(count)),
+        "frames": 22, "image_keys": ["first"], "audio_keys": voices,
+    }
+    inputs = {key: (key + ".wav", key.encode()) for key in reversed(voices)}
+    inputs["first"] = ("one.png", b"image")
+    if motion:
+        params.update(context_video_key="context_video",
+                      video_context_source={"reference_kind": "tela_motion_context", "context_frames": 22})
+        inputs["context_video"] = ("tail.mp4", b"video")
+    request = await TelaClient("http://tela.test").prepare_request(params, inputs)
+    assert request["data"]["options"] == "audio=generate"
+    assert "audio" not in request["data"]
+    assert "motion_context_frames" not in request["data"]
+    expected = [("ref", "one.png")] + [("ref", name + ".wav") for name in voices]
+    if motion:
+        expected.append(("extend", "tail.mp4"))
+    assert [(field, part[0]) for field, part in request["files"]] == expected
+
+
+def test_legacy_voice_requires_patch_and_rejects_multiple(monkeypatch):
+    params = {"prompt": "Guide <Audio 1>", "frames": 22, "image_keys": ["pic"], "audio_keys": ["guide"]}
+    inputs = {"pic": ("pic.png", b"pic"), "guide": ("guide.wav", b"voice")}
+    monkeypatch.setattr(settings, "h3_tela_legacy_voice", False)
+    with pytest.raises(ValueError, match="Voice references"):
+        TelaClient.video_request(params, inputs)
+    monkeypatch.setattr(settings, "h3_tela_legacy_voice", True)
+    assert TelaClient.video_request(params, inputs)["data"]["audio"] == "generate"
+    with pytest.raises(ValueError, match="Voice references"):
+        TelaClient.video_request({**params, "audio_keys": ["guide", "other"]}, inputs)
+    with pytest.raises(ValueError, match="distinct"):
+        TelaClient.video_request({**params, "audio_keys": ["pic"]}, inputs)
+    with pytest.raises(ValueError, match="three"):
+        TelaClient.video_request({**params, "audio_keys": ["a", "b", "c", "d"]}, inputs, upstream=True)
+
+
 def test_motion_request_keeps_picture_order_and_pads_total_frames():
     request = TelaClient.video_request(
         {

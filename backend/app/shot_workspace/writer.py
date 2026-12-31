@@ -130,6 +130,19 @@ control timbre/identity only and never introduce additional spoken text.
             value = _extract_json_payload(raw)
             sections = PromptSections.model_validate(value.get("prompt_sections", value))
         sections = normalize_reference_tag_delimiters(sections)
+        # The saved speaker and slot are authoritative even if the writer omitted a binding.
+        if captured["voices"] and not shot.source_audio_path and sections.subject_definitions.strip():
+            protocol = payload["speech_protocol"]
+            text = sections.as_ordered_text()
+            missing = [
+                binding for tag, binding in zip(
+                    protocol["required_audio_tags"], protocol["subject_definitions_voice_bindings"]
+                ) if tag not in text
+            ]
+            if missing:
+                sections = sections.model_copy(update={
+                    "subject_definitions": "\n".join([sections.subject_definitions, *missing])
+                })
         validate_h3_prompt(sections.as_ordered_text(), shot.dialogue, audio_count=0 if shot.source_audio_path else len(shot.voice_refs),
             required_picture_indices=[ref.picture_index for ref in shot.refs], submitted_picture_indices=[ref.picture_index for ref in shot.refs])
         if not shot.dialogue and "<d>" in sections.detailed_description:

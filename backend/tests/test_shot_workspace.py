@@ -157,13 +157,19 @@ async def test_voice_binding_scope_conflicts_and_description_freshness(board, mo
         await replace_voice_references(shot.id, VoiceReferences(voice_refs=[],expected_refs=[]))
     captured = snapshot(saved)
     assert captured["voices"][0]["description"] == voice.notes
+    omitted = Model()
+    written = await write_prompt(project.id, shot.id, model=omitted)
+    assert "Guide: use <Audio 1>" in written.prompt_sections.subject_definitions
+    assert prompt_check(written)["valid"]
+    assert len(omitted.calls) == 1
     class VoiceModel(Model):
         async def complete(self, system, payload, **kwargs):
             result = json.loads(await super().complete(system, payload, **kwargs))
             result["prompt_sections"]["subject_definitions"] += " Guide uses <Audio 1>."
             return json.dumps(result)
     model = VoiceModel()
-    await write_prompt(project.id, shot.id, model=model)
+    written = await write_prompt(project.id, shot.id, model=model)
+    assert written.prompt_sections.subject_definitions.count("<Audio 1>") == 1
     assert model.calls[0][1]["voice_refs"][0]["speaker"] == "Guide"
     voice.notes = "A newly described delivery."
     store.write_asset(voice)

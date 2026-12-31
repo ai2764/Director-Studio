@@ -385,8 +385,8 @@ export function ShotEditor({ shot, index, shots, busy, onSaved, onWrite, onDelet
     <div className="manual-prompt-heading"><strong className="manual-prompt-label">Prompt</strong><TimingNote entry={latestTiming("prompt")} /></div>
     <small role="status" aria-label="Prompt status" className={!promptWriting && effectiveCheck?.stale ? "manual-prompt-warning" : undefined}>{promptStatus}</small>
     {dirty && !promptWriting && <small role="status">Unsaved shot changes. Save and rewrite the prompt before generating.</small>}
-    {!promptWriting && (promptCheck?.stale || hasPrompt) && promptCheck?.errors?.filter((item) => item.code !== "prompt_stale").map((item) => <p className="manual-prompt-warning" role="alert" key={item.code + item.message}>{item.message}</p>)}
-    {!promptWriting && promptCheck?.warnings?.map((item) => <small key={item.code}>{item.message}</small>)}
+    {!promptWriting && (effectiveCheck?.stale || hasPrompt) && effectiveCheck?.errors?.filter((item) => item.code !== "prompt_stale").map((item) => <p className="manual-prompt-warning" role="alert" key={item.code + item.message}>{item.message}</p>)}
+    {!promptWriting && effectiveCheck?.warnings?.map((item) => <small key={item.code}>{item.message}</small>)}
     {checkError && <p role="alert">Prompt check unavailable: {checkError}</p>}
     <div className="manual-shot-actions">
       <button className={`btn primary${promptWriting ? " is-running" : ""}`} disabled={writing ? false : disabled || !version || !description.trim() || !shot.refs.length}

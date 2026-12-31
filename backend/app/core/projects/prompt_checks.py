@@ -63,7 +63,15 @@ def check_prompt(shot):
     expected_audio = set(range(1, audio_count + 1))
     found_audio = {int(value) for value in re.findall(r"<Audio\s+([0-9]+)>", text)}
     if found_audio != expected_audio:
-        errors.append({"code": "audio_bindings", "message": "Audio tags do not match the linked audio references."})
+        details = []
+        if expected_audio - found_audio:
+            missing = ", ".join(f"<Audio {i}>" for i in sorted(expected_audio - found_audio))
+            details.append(f"The saved prompt is missing {missing}.")
+        if found_audio - expected_audio:
+            extra = ", ".join(f"<Audio {i}>" for i in sorted(found_audio - expected_audio))
+            details.append(f"The saved prompt cites unlinked {extra}.")
+        details.append("Use Write prompt to refresh the audio bindings.")
+        errors.append({"code": "audio_bindings", "message": " ".join(details)})
     depth, invalid_dialogue = 0, False
     for tag in re.findall(r"</?d>", text):
         depth += 1 if tag == "<d>" else -1
