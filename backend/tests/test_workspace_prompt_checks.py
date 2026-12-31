@@ -28,6 +28,17 @@ def test_picture_coverage_and_unknown_tags():
     assert "unknown_picture" in codes(shot)
 
 
+def test_saved_prompt_reports_changed_audio_slots():
+    from app.core.projects.models import ShotVoiceRef
+    shot = shot_with_prompt()
+    shot.voice_refs = [ShotVoiceRef(asset_id="voice", audio_index=1, speaker="Guide")]
+    shot.prompt_sections.subject_definitions += " Guide uses <Audio 2>."
+    result = check_prompt(shot)
+    assert result["stale"] and not result["valid"]
+    message = next(item["message"] for item in result["errors"] if item["code"] == "audio_bindings")
+    assert "<Audio 1>" in message and "<Audio 2>" in message
+
+
 @pytest.mark.parametrize("field,value", [("script_beat", "Run."), ("duration_s", 8), ("camera_motion", "pan"),
                                         ("dialogue", ["Hello."])])
 def test_authored_changes_invalidate_prompt(field, value):

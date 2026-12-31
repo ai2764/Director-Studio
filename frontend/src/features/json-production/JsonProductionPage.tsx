@@ -558,7 +558,7 @@ export function JsonProductionPage({
   );
   const selectedJob = selectedGeneration?.job ?? null;
   const selectedJobActive = selectedJob ? ACTIVE.includes(selectedJob.status) : false;
-  const telaAudioIssue = h3Provider === "tela" && !!selected?.audio?.length;
+  const telaAudioIssue = h3Provider === "tela" && (selected?.audio?.length ?? 0) > 3;
   const canGenerate = Boolean(
     selected && !busy && !promptDirty && !selectedJobActive && readinessErrors.length === 0 && !telaAudioIssue,
   );
@@ -613,7 +613,7 @@ export function JsonProductionPage({
         {h3Provider === "minimax"
           ? `Official API · ${h3ProviderStatus?.minimax_resolution || "768P"}`
           : h3Provider === "tela"
-            ? (telaAudioIssue ? "Clear the shot’s audio references to use Tela." : "Tela H3 workflow")
+            ? (telaAudioIssue ? "Select up to three audio references for Tela." : "Tela H3 workflow")
             : "Active local workflow"}
       </small>
     </label>

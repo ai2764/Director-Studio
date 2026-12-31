@@ -30,6 +30,9 @@ Saved dialogue cues are authoritative; never invent, omit or reassign speech.
 voice_refs contains the selected voice assets' saved descriptions, speaker bindings,
 notes and Audio indices. Bind each voice to its named speaker using its exact
 <Audio N> tag; never turn a voice sample into new spoken words or swap speakers.
+A blank speaker is allowed. Use the brief, reference descriptions, voice notes and
+dialogue to identify the intended speaker only when clear. Otherwise keep the
+numbered voice reference without inventing a character or assigning it by order.
 If the brief asks for speech but supplies no cues, do not fabricate spoken words.
 """
 
@@ -40,6 +43,7 @@ def speech_protocol(shot, voices):
         "required_audio_tags": [f"<Audio {voice['audio_index']}>" for voice in voices],
         "subject_definitions_voice_bindings": [
             f"{voice['speaker']}: use <Audio {voice['audio_index']}> as this speaker's voice identity only."
+            if voice["speaker"] else f"Use <Audio {voice['audio_index']}> as a voice reference only."
             for voice in voices],
         "detailed_description_speech_sequence": [
             {"speaker":line.speaker_name, "language":line.language,
@@ -64,9 +68,6 @@ async def write_prompt(project_id, shot_id, *, model=None, revision_request=""):
     if not shot.script_beat.strip():
         raise ValueError("Enter a shot brief first.")
     captured = snapshot(shot)
-    for voice in captured["voices"]:
-        if not voice["speaker"]:
-            raise ValueError(f"Voice '{voice['name']}' does not identify a unique speaker. Name the voice asset or original file after the character, or set an optional Speaker override.")
     refs = captured["references"]
     if not refs or any(not ref["description"].strip() for ref in refs):
         raise ValueError("Select references and add their Library descriptions before writing a prompt.")
@@ -130,6 +131,19 @@ control timbre/identity only and never introduce additional spoken text.
             value = _extract_json_payload(raw)
             sections = PromptSections.model_validate(value.get("prompt_sections", value))
         sections = normalize_reference_tag_delimiters(sections)
+        # The saved speaker and slot are authoritative even if the writer omitted a binding.
+        if captured["voices"] and not shot.source_audio_path and sections.subject_definitions.strip():
+            protocol = payload["speech_protocol"]
+            text = sections.as_ordered_text()
+            missing = [
+                binding for tag, binding in zip(
+                    protocol["required_audio_tags"], protocol["subject_definitions_voice_bindings"]
+                ) if tag not in text
+            ]
+            if missing:
+                sections = sections.model_copy(update={
+                    "subject_definitions": "\n".join([sections.subject_definitions, *missing])
+                })
         validate_h3_prompt(sections.as_ordered_text(), shot.dialogue, audio_count=0 if shot.source_audio_path else len(shot.voice_refs),
             required_picture_indices=[ref.picture_index for ref in shot.refs], submitted_picture_indices=[ref.picture_index for ref in shot.refs])
         if not shot.dialogue and "<d>" in sections.detailed_description:

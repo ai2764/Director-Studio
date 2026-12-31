@@ -55,7 +55,7 @@ class TelaExecutionAdapter(H3ApiExecutionAdapter):
             job.status = JobStatus.uploading
             store.save_job(job)
             client = TelaClient(job.params["tela_base_url"])
-            request = client.video_request(job.params, inputs)
+            request = await client.prepare_request(job.params, inputs)
             if cancel_event.is_set():
                 raise asyncio.CancelledError
             # A restart from this state must never replay create_video.

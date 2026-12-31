@@ -151,19 +151,32 @@ async def test_voice_binding_scope_conflicts_and_description_freshness(board, mo
     voice = store.create_external_voice_asset(name="Guide sample", notes="A calm speaking voice.",
         project_id=project.id,audio_bytes=b"synthetic-test-audio",audio_filename="sample.wav")
     ref = ShotVoiceRef(asset_id=voice.id,audio_index=1,speaker="Guide")
-    saved = await replace_voice_references(shot.id, VoiceReferences(voice_refs=[ref],expected_refs=[]))
+    unnamed = ref.model_copy(update={"speaker": ""})
+    await replace_voice_references(shot.id, VoiceReferences(voice_refs=[unnamed], expected_refs=[]))
+    writer = Model()
+    unassigned = await write_prompt(project.id, shot.id, model=writer)
+    assert writer.calls[0][1]["voice_refs"][0]["speaker"] == ""
+    assert "Use <Audio 1> as a voice reference only." in unassigned.prompt_sections.subject_definitions
+    assert prompt_check(unassigned)["valid"]
+    saved = await replace_voice_references(shot.id, VoiceReferences(voice_refs=[ref], expected_refs=[unnamed]))
     assert saved.voice_refs == [ref]
     with pytest.raises(Exception, match="Voice references changed"):
         await replace_voice_references(shot.id, VoiceReferences(voice_refs=[],expected_refs=[]))
     captured = snapshot(saved)
     assert captured["voices"][0]["description"] == voice.notes
+    omitted = Model()
+    written = await write_prompt(project.id, shot.id, model=omitted)
+    assert "Guide: use <Audio 1>" in written.prompt_sections.subject_definitions
+    assert prompt_check(written)["valid"]
+    assert len(omitted.calls) == 1
     class VoiceModel(Model):
         async def complete(self, system, payload, **kwargs):
             result = json.loads(await super().complete(system, payload, **kwargs))
             result["prompt_sections"]["subject_definitions"] += " Guide uses <Audio 1>."
             return json.dumps(result)
     model = VoiceModel()
-    await write_prompt(project.id, shot.id, model=model)
+    written = await write_prompt(project.id, shot.id, model=model)
+    assert written.prompt_sections.subject_definitions.count("<Audio 1>") == 1
     assert model.calls[0][1]["voice_refs"][0]["speaker"] == "Guide"
     voice.notes = "A newly described delivery."
     store.write_asset(voice)

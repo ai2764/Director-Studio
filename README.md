@@ -220,7 +220,7 @@ After a completed or failed remote task, Studio checks the original server’s q
 
 **Compatibility.** [Issue #54](https://github.com/ai2764/Director-Studio/issues/54) reports standard generation working on v0.5.20. The v0.5.23 multipart parser treats `audio` as an input file, so Studio uses the default audio mode for image-only jobs. The Motion Context preview was tested separately with a custom build based on v0.4.27. Stock releases with that version number do not imply support for the patch.
 
-Select **Tela** in Production or Shot Workspace. For Motion Context, select a completed earlier shot or upload a source video in Continuity. JSON Production supports standalone Tela shots. The motion endpoint must implement `motion_context_frames`, even if its version string matches an upstream build. Director Studio takes the last 22 source frames, submits them as the video reference, and removes the history and any frame-grid padding from the returned MP4 and its audio. FFmpeg and FFprobe are required for continuation.
+Select **Tela** in Production or Shot Workspace. For Motion Context, select a completed earlier shot or upload a source video in Continuity. JSON Production supports standalone Tela shots. For Tela 0.6.3 and newer, configure the motion endpoint to use the same server for native `extend`. Older motion endpoints must implement `motion_context_frames`. Director Studio takes the last 22 source frames, submits them as the video reference, and removes the history and any frame-grid padding from the returned MP4 and its audio. FFmpeg and FFprobe are required for continuation.
 
 | Workflow | Where to switch or edit it |
 | --- | --- |
@@ -228,7 +228,7 @@ Select **Tela** in Production or Shot Workspace. For Motion Context, select a co
 | Tela standalone and Tela Motion Context | Configure each endpoint independently and select Tela when submitting a shot. Tela runs its native H3 pipeline. This integration sends LCM, six steps, and CFG 1 for both modes. |
 | MiniMax official API | Select MiniMax when submitting a shot. Its workflow runs on the official service. |
 
-Tela accepts up to nine ordered Picture references and generates audio from the prompt. Use Local ComfyUI for mapped Voice or source-audio workflows. For a previous-shot continuation, Director Studio uses the source video resolution. Tela uses finished video across providers, so a finished ComfyUI clip can be the source for a Tela continuation.
+Tela 0.6.3+ accepts up to nine ordered Picture references and three Voice references. Link each speaker to its numbered tag (`<Audio 1>` through `<Audio 3>`). Both standalone and continuation shots generate new audio. DS checks the server version through `/health` before sending voices or continuation clips. Only set `DS_H3_TELA_LEGACY_VOICE=true` if all older endpoints have the single-WAV patch. Older servers always reject multi-voice submissions in DS. For a previous-shot continuation, Director Studio uses the source video resolution. Tela uses finished video across providers, so a finished ComfyUI clip can be the source for a Tela continuation.
 
 Director Studio coordinates local ComfyUI generation with Ollama, LM Studio or llama-swap through its built-in exclusive GPU lock. Tela runs outside that lock. If servers share a GPU, run one generation at a time and check the Tela queue before switching providers, including after a local cancellation.
 

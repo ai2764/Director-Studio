@@ -46,7 +46,7 @@ export function VoiceReferences({shot, disabled, onSaved}: {shot:Shot; disabled:
   return <details className="manual-voice-references" onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary><span className="workspace-summary-content"><WorkspaceMascot role="voice" /><span>Voice references · {shot.voice_refs.length} / 3</span></span></summary>
     {open && <div className="manual-voice-body">
-      <p>Select a voice to link it immediately. Speakers are matched from sample names or filenames when writing the prompt. Up to 3 voices, 15 seconds total.</p>
+      <p>Link up to 3 voices, 15 seconds total. Set a speaker to assign a voice explicitly, or leave it blank for the writer to use the shot description and references.</p>
       {shot.source_audio_path && <p>This shot uses native source audio. Remove it before linking voices.</p>}
       {refs.map((ref,index) => {
         const asset = assets.find((item) => item.id === ref.asset_id);

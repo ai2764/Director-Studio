@@ -79,6 +79,17 @@ def normalize_voice_reference(source: Path, destination: Path) -> VoiceAudioMeta
     if not 2.0 <= source_meta.duration_s <= 15.0:
         raise ValueError("voice reference duration must be between 2 and 15 seconds")
 
+    convert_reference_audio(source, destination)
+    reference_meta = probe_audio(destination)
+    if (
+        reference_meta.source_sample_rate != 32000
+        or reference_meta.source_channels != 2
+    ):
+        raise ValueError("normalized voice reference must be 32 kHz stereo")
+    return source_meta
+
+
+def convert_reference_audio(source: Path, destination: Path) -> None:
     _run_checked(
         [
             _require_binary("ffmpeg"),
@@ -98,10 +109,3 @@ def normalize_voice_reference(source: Path, destination: Path) -> VoiceAudioMeta
         ],
         error="audio normalization failed",
     )
-    reference_meta = probe_audio(destination)
-    if (
-        reference_meta.source_sample_rate != 32000
-        or reference_meta.source_channels != 2
-    ):
-        raise ValueError("normalized voice reference must be 32 kHz stereo")
-    return source_meta
