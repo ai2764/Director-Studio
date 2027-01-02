@@ -14,7 +14,7 @@ const labels: Record<string, string> = { queued: "Queued", uploading: "Uploading
 export function ManualShotOutput({ shot, disabled, onSaved, check, promptWriting = false, generationRef, onProviderChange }: {
   shot: Shot; disabled: boolean; onSaved: (shot: Shot) => void;
   check?: PromptCheck | null; promptWriting?: boolean;
-  generationRef?: Ref<{generate: (source: Shot) => Promise<void>; prepare?: () => void; clear?: () => void}>;
+  generationRef?: Ref<{providerFor: (source: Shot) => H3Provider}>;
   onProviderChange?: (provider: H3Provider) => void;
 }) {
   const [job, setJob] = useState<H3JobRecord | null>(null);
@@ -95,11 +95,16 @@ export function ManualShotOutput({ shot, disabled, onSaved, check, promptWriting
   const elapsed = job ? Math.max(0, Math.floor(((active(job.status) ? now : Date.parse(job.updated_at)) - Date.parse(job.created_at)) / 1000)) : 0;
   function clearPending() { sessionStorage.removeItem(pendingKey); }
   useImperativeHandle(generationRef, () => ({
-    prepare: () => sessionStorage.setItem(pendingKey, JSON.stringify({started:Date.now(),provider,resolution})),
-    clear: clearPending,
-    generate: (source) => generate(source),
+    providerFor(source) {
+      if (!providerStatus || sizeLoading) throw new Error("Wait for the video settings to load.");
+      if (busy || running) throw new Error("A video generation is already active.");
+      const issue = provider === "tela" ? telaShotIssue(source, providerStatus) : null;
+      if (issue) throw new Error(issue);
+      return provider;
+    },
   }));
   useEffect(() => {
+    // Only older clients stored pending submissions in the browser.
     if (!resumed.current) return;
     const pending = JSON.parse(resumed.current) as {started:number;provider:H3Provider;resolution:string};
     resumed.current = null;
@@ -110,6 +115,7 @@ export function ManualShotOutput({ shot, disabled, onSaved, check, promptWriting
         const session = await getDirectorChatSession(shot.project_id);
         if (!current) return;
         const task = session.progress;
+        if (task?.generate_provider) { clearPending(); return; }
         if (!task || task.shot_id !== shot.id || Date.parse(task.started_at) < pending.started - 2000)
           throw new Error("The pending prompt task could not be matched. Generate the video manually.");
         if (session.active) { timer = setTimeout(resume, 1200); return; }
@@ -137,12 +143,7 @@ export function ManualShotOutput({ shot, disabled, onSaved, check, promptWriting
         const issue = telaShotIssue(target, providerStatus);
         if (issue) throw new Error(issue);
       }
-      let selectedResolution = options?.resolution || resolution;
-      if (!options && source && target.video_context?.mode !== "previous_shot") {
-        const response = await fetch(sizeUrl);
-        if (!response.ok) throw new Error("Project size could not be loaded.");
-        selectedResolution = (await response.json() as {preset:string}).preset;
-      }
+      const selectedResolution = options?.resolution || resolution;
       const preset = selectedProvider !== "minimax" && target.video_context?.mode !== "previous_shot"
         ? resolutions.find((item) => item.id === selectedResolution) : undefined;
       const saved = await submitShot(target.id, selectedProvider, preset && { width: preset.width, height: preset.height });
@@ -174,12 +175,12 @@ export function ManualShotOutput({ shot, disabled, onSaved, check, promptWriting
     {!promptWriting && check?.stale && <p className="manual-prompt-warning" role="alert">This prompt is out of date. Rewrite it before generating a video.</p>}
     {!promptWriting && check && !check.valid && !check.stale && Object.values(shot.prompt_sections).some(Boolean)
       && <p className="manual-prompt-warning" role="alert">Prompt checks failed. See the issues beside the prompt.</p>}
-    <label>Provider<select aria-label="Provider" value={provider} disabled={busy || running} onChange={(e) => setProvider(e.target.value as H3Provider)}>
+    <label>Provider<select aria-label="Provider" value={provider} disabled={busy || running || promptWriting} onChange={(e) => setProvider(e.target.value as H3Provider)}>
       <option value="local">ComfyUI</option>{providerStatus?.minimax_configured && <option value="minimax">MiniMax</option>}
       {(providerStatus?.tela_configured || providerStatus?.tela_motion_configured) && <option value="tela">Tela</option>}
     </select></label>
     {providerIssue && <small role="status">{providerIssue}</small>}
-    {provider !== "minimax" && <label>Project size<select aria-label="Video size" value={shot.video_context?.mode === "previous_shot" ? "auto" : resolution} disabled={busy || running || sizeLoading || shot.video_context?.mode === "previous_shot"} onChange={(e) => void changeSize(e.target.value)}>
+    {provider !== "minimax" && <label>Project size<select aria-label="Video size" value={shot.video_context?.mode === "previous_shot" ? "auto" : resolution} disabled={busy || running || promptWriting || sizeLoading || shot.video_context?.mode === "previous_shot"} onChange={(e) => void changeSize(e.target.value)}>
       <option value="auto">{shot.video_context?.mode === "previous_shot" ? "Match source video" : sizeLoading ? "Loading project size…" : "Project default"}</option>
       {resolutions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
     </select></label>}

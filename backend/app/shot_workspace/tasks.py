@@ -43,16 +43,26 @@ def shot_has_active_prompt_task(shot):
     return bool(task and not task.done() and state and state["shot_id"] == shot.id)
 
 
-async def start(project_id, shot_id, request_id, *, revision_request=""):
+async def start(project_id, shot_id, request_id, *, revision_request="", generate_provider=None):
     previous = status(project_id)
     if previous and previous["request_id"] == request_id:
-        if previous["shot_id"] != shot_id or previous.get("revision_request", "") != revision_request:
+        if (previous["shot_id"] != shot_id or previous.get("revision_request", "") != revision_request
+                or previous.get("generate_provider") != generate_provider):
             raise ValueError("This request ID belongs to another shot.")
         return previous
+    if generate_provider:
+        from ..core.projects.store import load_project, load_shot
+        from ..pipelines.h3_ref2va.resolutions import resolve_local_resolution
+        from .resolution import default_resolution
+        shot = load_shot(project_id, shot_id)
+        dimensions = {}
+        if generate_provider != "minimax" and not (shot.video_context and shot.video_context.mode == "previous_shot"):
+            width, height = resolve_local_resolution(default_resolution(load_project(project_id)))
+            dimensions = {"width": width, "height": height}
     session = await director_chat_sessions.reserve(project_id)
     state = {"request_id": request_id, "shot_id": shot_id, "status": "running", "error": "",
              "started_at": _now(), "updated_at": _now(), "run_id": session.session_id,
-             "revision_request": revision_request}
+             "revision_request": revision_request, "generate_provider": generate_provider}
     _save(project_id, state)
     async def run():
         started = time.monotonic()
@@ -67,13 +77,32 @@ async def start(project_id, shot_id, request_id, *, revision_request=""):
                     await write_prompt(project_id, shot_id, revision_request=revision_request)
                 else:
                     await write_prompt(project_id, shot_id)
+            # The UI may have gone away. Only this task owns the follow-up submission.
+            if generate_provider:
+                from ..api.projects import H3SubmitOptions, submit_shot_endpoint
+                from ..agents.director.service import DirectorService
+                from ..agents.director.llm_plan_provider import DirectorLLMPlanProvider
+                state["stage"] = "submitting"
+                _save(project_id, state)
+                submitted = await submit_shot_endpoint(
+                    shot_id, DirectorService(plan_provider=DirectorLLMPlanProvider()),
+                    H3SubmitOptions(h3_provider=generate_provider, **dimensions),
+                )
+                state["job_id"] = submitted.h3_job_id
             state.update(status="completed")
         except asyncio.CancelledError:
             state.update(status="cancelled", error="Prompt writing cancelled. Saved shot content was kept.")
-        except TimeoutError:
-            state.update(status="failed", error="The model did not finish before the request timeout. No new prompt was saved. Retry writing the prompt.")
         except Exception as exc:
-            state.update(status="failed", error=str(exc) or f"Prompt writing failed ({type(exc).__name__}). No new prompt was saved.")
+            if state.get("stage") == "submitting":
+                detail = getattr(exc, "detail", None) or str(exc) or type(exc).__name__
+                if isinstance(detail, dict):
+                    detail = detail.get("message", detail)
+                error = f"Prompt saved. Video submission failed: {detail}"
+            elif isinstance(exc, TimeoutError):
+                error = "The model did not finish before the request timeout. No new prompt was saved. Retry writing the prompt."
+            else:
+                error = str(exc) or f"Prompt writing failed ({type(exc).__name__}). No new prompt was saved."
+            state.update(status="failed", error=error)
         finally:
             from .timings import record
             from ..core.projects.store import load_shot

@@ -6,7 +6,7 @@ import type {Shot} from "../../shared/api/types";
 import {ShotEditor} from "./ShotWorkspacePage";
 import {suggestShotMaterials,replaceShotMaterials} from "./api";
 vi.mock("./ManualContinuity",()=>({ManualContinuity:()=>null}));
-const generation=vi.hoisted(()=>({generate:vi.fn(),prepare:vi.fn(),clear:vi.fn()}));
+const generation=vi.hoisted(()=>({providerFor:vi.fn(()=>"tela")}));
 vi.mock("./ManualShotOutput",()=>({ManualShotOutput:({generationRef}:{generationRef?:{current:unknown}})=>{
   if(generationRef)generationRef.current=generation;
   return <aside aria-label="Video output"/>;
@@ -36,7 +36,7 @@ function setup(refine:()=>Promise<unknown>,write:(s:Shot)=>Promise<Shot|void>){
 }
 it("runs the stages in order, highlights each region and generates only the completed prompt",async()=>{
  const refine=deferred<typeof draft>();const select=deferred<Awaited<ReturnType<typeof suggestShotMaterials>>>();const writing=deferred<Shot>();
- vi.mocked(suggestShotMaterials).mockImplementation(()=>select.promise);generation.generate.mockResolvedValue(undefined);
+ vi.mocked(suggestShotMaterials).mockImplementation(()=>select.promise);
  const writer=vi.fn(()=>writing.promise);const order=setup(()=>refine.promise,writer);
  const button=screen.getByRole("button",{name:"Auto run"});await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false));
  fireEvent.click(button);fireEvent.click(button);
@@ -46,10 +46,10 @@ it("runs the stages in order, highlights each region and generates only the comp
  select.resolve({materials:[material],reasons:[],warnings:[],candidate_count:1,model_duration_s:1,operation_duration_s:1});
  await waitFor(()=>expect(writer).toHaveBeenCalledOnce());
  expect(document.querySelector('[data-workflow-stage="prompt"]')?.getAttribute("data-active")).toBe("true");
- expect(generation.generate).not.toHaveBeenCalled();
+ expect(writer).toHaveBeenCalledWith(expect.objectContaining({id:"s1"}),"","tela");
  const complete={...initial,script_beat:draft.description,refs:[{...material,picture_index:1}],prompt_sections:{summary:"Finished prompt"}} as Shot;
  writing.resolve(complete);await screen.findByText("Video queued. Progress is shown in Video output.");
- expect(generation.generate).toHaveBeenCalledExactlyOnceWith(complete);
+ expect(writer).toHaveBeenCalledOnce();
  expect(order).toEqual(["save","continuity","refine","save","references"]);
  expect(suggestShotMaterials).toHaveBeenCalledWith("s1",[],draft.description);
 });
@@ -58,12 +58,12 @@ it("stops at a failed writer without submitting video",async()=>{
  setup(async()=>draft,vi.fn().mockRejectedValue(new Error("Writer failed")));
  const button=screen.getByRole("button",{name:"Auto run"});await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false));fireEvent.click(button);
  await screen.findByText("Auto run stopped at prompt: Writer failed");
- expect(generation.generate).not.toHaveBeenCalled();expect(generation.clear).toHaveBeenCalledOnce();
+ expect(generation.providerFor).toHaveBeenCalledOnce();
 });
 it("does not write or generate when selection finds no usable references",async()=>{
  vi.mocked(suggestShotMaterials).mockResolvedValue({materials:[],reasons:[],warnings:[],candidate_count:1,model_duration_s:1,operation_duration_s:1});
  const writer=vi.fn();setup(async()=>draft,writer);
  const button=screen.getByRole("button",{name:"Auto run"});await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false));fireEvent.click(button);
  await screen.findByText("Auto run stopped at references: No matching references found.");
- expect(replaceShotMaterials).not.toHaveBeenCalled();expect(writer).not.toHaveBeenCalled();expect(generation.generate).not.toHaveBeenCalled();
+ expect(replaceShotMaterials).not.toHaveBeenCalled();expect(writer).not.toHaveBeenCalled();expect(generation.providerFor).not.toHaveBeenCalled();
 });
