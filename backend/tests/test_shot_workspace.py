@@ -341,6 +341,71 @@ async def test_task_receipt_refresh_and_cancellation(board, monkeypatch, revisio
     assert load_shot(project.id, shot.id).script_beat == shot.script_beat
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["success", "writer_error", "cancel", "submit_error", "prompt_only"])
+async def test_prompt_task_owns_submission_without_browser(board, monkeypatch, outcome):
+    import asyncio
+    from app.api import projects as api
+    from app.config import settings
+    from app.core import vram
+    from app.shot_workspace import tasks, router, writer
+
+    project, shot, _ = board
+    project = router.project(project.id)
+    project.workspace_default_resolution = "portrait-720"
+    save_project(project)
+    monkeypatch.setattr(settings, "h3_tela_base_url", "http://tela.test")
+    entered, release = asyncio.Event(), asyncio.Event()
+    jobs = []
+
+    class Orchestrator:
+        @asynccontextmanager
+        async def llm_session(self, **kwargs):
+            yield
+
+        async def ensure_llm_ready(self):
+            pass
+
+    async def delayed_writer(*args):
+        entered.set()
+        await release.wait()
+        if outcome == "writer_error":
+            raise ValueError("Writer failed")
+        return await write_prompt(*args, model=Model())
+
+    async def capture(job, **kwargs):
+        if outcome == "submit_error":
+            raise ValueError("Provider unavailable")
+        jobs.append(job)
+
+    monkeypatch.setattr(vram, "get_orchestrator", lambda: Orchestrator())
+    monkeypatch.setattr(writer, "write_prompt", delayed_writer)
+    monkeypatch.setattr(api, "start_pipeline_job", capture)
+    request = router.PromptRequest(request_id="chain", generate_provider=None if outcome == "prompt_only" else "tela")
+    await router.write_prompt(shot.id, request)
+    await asyncio.wait_for(entered.wait(), 2)
+    runner = tasks._tasks[project.id]
+    assert not jobs
+    if outcome == "cancel":
+        await tasks.cancel(project.id)
+    release.set()
+    await asyncio.wait_for(runner, 3)
+    result = tasks.status(project.id)
+    if outcome == "success":
+        assert result["status"] == "completed", result
+        assert len(jobs) == 1
+        assert result["job_id"] == load_shot(project.id, shot.id).h3_job_id == jobs[0].id
+        assert jobs[0].params["h3_provider"] == "tela"
+        assert (jobs[0].params["width"], jobs[0].params["height"]) == (704, 1280)
+        assert await router.write_prompt(shot.id, request) == result
+        assert len(jobs) == 1
+    else:
+        assert not jobs
+        assert result["status"] == {"cancel": "cancelled", "prompt_only": "completed"}.get(outcome, "failed")
+        if outcome == "submit_error":
+            assert "Prompt saved" in result["error"] and "Provider unavailable" in result["error"]
+
+
+@pytest.mark.asyncio
 async def test_workspace_video_submission_keeps_native_preflight_without_agent(board, monkeypatch):
     from app.api import projects as api
     project, shot, _ = board

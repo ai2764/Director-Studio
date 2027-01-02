@@ -5,9 +5,9 @@ import { ShotEditor } from "./ShotWorkspacePage";
 import type { Shot } from "../../shared/api/types";
 import {useState} from "react";
 vi.mock("./ManualContinuity", () => ({ ManualContinuity: () => null }));
-const chainGenerate = vi.hoisted(() => vi.fn(async (_shot: Shot) => {}));
+const providerFor = vi.hoisted(() => vi.fn(() => "tela"));
 vi.mock("./ManualShotOutput", () => ({ ManualShotOutput: ({generationRef}: {generationRef?: {current: unknown}}) => {
-  if (generationRef) generationRef.current = {generate: chainGenerate};
+  if (generationRef) generationRef.current = {providerFor};
   return <aside aria-label="Video output" />;
 } }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -241,7 +241,7 @@ it("replaces the stale notice while writing instead of stacking stale banners", 
 });
 
 it.each([false,true])("writes before generating and stops on writer failure (%s)", async (failure) => {
-  chainGenerate.mockClear();
+  providerFor.mockClear();
   const saved: Shot = {...shot, refs:[{role:"prop",asset_id:"ref",file_key:"master",picture_index:1}]};
   const written = {...saved,prompt_sections:{...saved.prompt_sections,summary:"New prompt"}};
   const order: string[] = [];
@@ -256,8 +256,8 @@ it.each([false,true])("writes before generating and stops on writer failure (%s)
   await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(button);
   await waitFor(()=>expect(onWrite).toHaveBeenCalledOnce());
-  if(failure) {await screen.findByText("Writer failed");expect(chainGenerate).not.toHaveBeenCalled();}
-  else await waitFor(()=>expect(chainGenerate).toHaveBeenCalledWith(written));
+  expect(onWrite).toHaveBeenCalledWith(saved, "", "tela");
+  if(failure) await screen.findByText("Writer failed");
   expect(order).toEqual(["save","write"]);
 });
 

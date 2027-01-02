@@ -1,5 +1,6 @@
 """Shot Workspace endpoints. They never dispatch a general Director Agent turn."""
 import uuid
+from typing import Literal
 import asyncio
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -389,6 +390,7 @@ async def replace_voice_references(shot_id: str, body: VoiceReferences):
 
 
 class PromptRequest(BaseModel):
+    generate_provider: Literal["local", "minimax", "tela"] | None = None
     request_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,80}$")
     revision_request: str = Field(default="", max_length=4000)
 
@@ -396,11 +398,16 @@ class PromptRequest(BaseModel):
 @router.post("/shots/{shot_id}/prompt", status_code=202)
 async def write_prompt(shot_id: str, body: PromptRequest):
     shot = find_shot(shot_id)
-    ensure_shot_idle(shot)
-    if active_run_for_project(shot.project_id):
-        raise HTTPException(409, "Finish or cancel the current project task first.")
+    previous = tasks.status(shot.project_id)
+    if not previous or previous["request_id"] != body.request_id:
+        ensure_shot_idle(shot)
+        if active_run_for_project(shot.project_id):
+            raise HTTPException(409, "Finish or cancel the current project task first.")
     try:
-        return await tasks.start(shot.project_id, shot.id, body.request_id, revision_request=body.revision_request)
+        return await tasks.start(
+            shot.project_id, shot.id, body.request_id, revision_request=body.revision_request,
+            generate_provider=body.generate_provider,
+        )
     except (ValueError, DirectorChatSessionConflict) as exc:
         raise HTTPException(409, str(exc)) from exc
 

@@ -1,9 +1,11 @@
+import type { H3Provider } from "../production/api";
 import { parseError } from "../../shared/api/client";
 import type { Shot, ShotRef } from "../../shared/api/types";
 export { getProject, getShot, saveVideoContext, uploadVideoContext } from "../director/api";
 import { getProject } from "../director/api";
 
 export interface AgentProgress {
+  generate_provider?: H3Provider | null; job_id?: string;
   run_id: string; shot_id: string | null; started_at: string; updated_at: string;
   status: "running" | "completed" | "failed" | "cancelled" | "interrupted"; current_stage: string; action_id: string;
 }
@@ -30,9 +32,11 @@ export async function cancelDirectorChatSession(projectId: string) {
 
 export async function chatWithDirectorStream(projectId: string, _message: string, _history: unknown[],
   handlers: { onAgentProgress?: (value: AgentProgress) => void }, _images: unknown[], _signal?: AbortSignal,
-  _retry?: unknown, _segments?: unknown, action?: { shot_id: string; action_id: string; choice: string; revision_request?: string }) {
+  _retry?: unknown, _segments?: unknown, action?: { shot_id: string; action_id: string; choice: string; revision_request?: string; generate_provider?: H3Provider }) {
   if (!action) throw new Error("Select a shot before writing its prompt.");
-  let task = await json<Task>(`/api/shot-workspace/shots/${action.shot_id}/prompt`, "POST", { request_id: action.action_id, revision_request: action.revision_request || "" });
+  let task = await json<Task>(`/api/shot-workspace/shots/${action.shot_id}/prompt`, "POST", {
+    request_id: action.action_id, revision_request: action.revision_request || "", generate_provider: action.generate_provider,
+  });
   while (task.status === "running") {
     handlers.onAgentProgress?.(progress(task));
     await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -42,7 +46,8 @@ export async function chatWithDirectorStream(projectId: string, _message: string
   }
   handlers.onAgentProgress?.(progress(task));
   if (task.status !== "completed") throw new Error(task.error || "Prompt writing did not complete.");
-  return { shots: (await getProject(projectId)).shots, reply: "Prompt saved." };
+  if (action.generate_provider && !task.job_id) throw new Error("Prompt saved. Video submission was not confirmed. Check Video output.");
+  return { shots: (await getProject(projectId)).shots, reply: task.job_id ? "Prompt saved. Video queued." : "Prompt saved." };
 }
 
 export type ShotMaterialSelection = Pick<ShotRef, "role" | "asset_id" | "file_key" | "notes">;

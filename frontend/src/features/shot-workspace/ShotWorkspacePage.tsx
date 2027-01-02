@@ -44,13 +44,17 @@ function ReferencePreview({ item }: { item: ShotRef }) {
 }
 export function ShotEditor({ shot, index, shots, busy, onSaved, onWrite, onDelete, desktopOutput, writing, writeElapsed, onCancel, onAssistingChange }: {
   shot: Shot; index: number; shots: Shot[]; busy: boolean;
-  onSaved: (shot: Shot) => void; onWrite: (shot: Shot, revisionRequest?: string) => Promise<Shot | void>;
+  onSaved: (shot: Shot) => void; onWrite: (shot: Shot, revisionRequest?: string, generateProvider?: H3Provider) => Promise<Shot | void>;
   onDelete: (shot: Shot) => Promise<void>;
   desktopOutput: boolean;
   writing: boolean; writeElapsed: number; onCancel: () => Promise<void>;
   onAssistingChange?: (busy:boolean) => void;
 }) {
-  const generationRef = useRef<{generate: (source: Shot) => Promise<void>; prepare?: () => void; clear?: () => void}>(null);
+  const generationRef = useRef<{ providerFor: (source: Shot) => H3Provider }>(null);
+  function writeAndGenerate(source: Shot) {
+    if (!generationRef.current) throw new Error("Video output is unavailable.");
+    return onWrite(source, "", generationRef.current.providerFor(source));
+  }
   const chainPending = useRef(false);
   const [description, setDescription] = useState(shot.script_beat);
   const [title, setTitle] = useState(shot.title);
@@ -169,15 +173,9 @@ export function ShotEditor({ shot, index, shots, busy, onSaved, onWrite, onDelet
       const fresh = await json<{ version: string }>(`/api/shot-workspace/shots/${shot.id}/description`);
       setVersion(fresh.version);
       stage = "prompt"; setAutoStage("prompt"); setWorking("Writing prompt");
-      generationRef.current?.prepare?.();
-      const written = await onWrite(bound);
-      if (!written) throw new Error("Prompt writing did not complete. Video was not started.");
-      stage = "video"; setAutoStage(null); setWorking("Starting video");
-      if (!generationRef.current) throw new Error("Video output is unavailable.");
-      await generationRef.current.generate(written);
+      await writeAndGenerate(bound);
       setMessage("Video queued. Progress is shown in Video output.");
     } catch (cause) {
-      generationRef.current?.clear?.();
       setError(`Auto run stopped at ${stage}: ${cause instanceof Error ? cause.message : String(cause)}`);
     } finally { chainPending.current = false; setAutoStage(null); setWorking(""); onAssistingChange?.(false); }
   }
@@ -209,17 +207,11 @@ export function ShotEditor({ shot, index, shots, busy, onSaved, onWrite, onDelet
       if (action !== "save" && !description.trim()) throw new Error("Enter a shot brief first.");
       const result = await save(expectedVersion);
       if (action !== "save") {
-        if (action === "write-generate") generationRef.current?.prepare?.();
-        const written = await onWrite(result.saved);
-        if (action === "write-generate") {
-          if (!written) throw new Error("Prompt writing was interrupted. Video generation was not started.");
-          setWorking("Starting video");
-          if (!generationRef.current) throw new Error("Video output is unavailable.");
-          await generationRef.current.generate(written);
-        }
+        if (action === "write-generate") await writeAndGenerate(result.saved);
+        else await onWrite(result.saved);
       }
       else setMessage("Shot brief saved.");
-    } catch (cause) { generationRef.current?.clear?.(); setError(cause instanceof Error ? cause.message : String(cause)); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { chainPending.current = false; setWorking(""); }
   }
 
@@ -441,7 +433,8 @@ export function ShotWorkspacePage({ desktopOutput = false }: { desktopOutput?: b
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
       try {
-        const [detail, session] = await Promise.all([getProject(projectId!), getDirectorChatSession(projectId!)]);
+        const session = await getDirectorChatSession(projectId!);
+        const detail = await getProject(projectId!);
         if (epoch.current !== id) return;
         setShots(detail.shots); setWriting(session.active);
         if (session.error) setError(session.error);
@@ -495,7 +488,7 @@ export function ShotWorkspacePage({ desktopOutput = false }: { desktopOutput?: b
     } catch (cause) { setError(String(cause)); }
     finally { setCreating(false); }
   }
-  async function write(shot: Shot, revisionRequest = "") {
+  async function write(shot: Shot, revisionRequest = "", generateProvider?: H3Provider) {
     if (!projectId) return;
     const id = epoch.current;
     setWriting(true); setWriteStarted(Date.now()); setNow(Date.now()); setProgress(null); setError(""); setNotice("");
@@ -503,7 +496,7 @@ export function ShotWorkspacePage({ desktopOutput = false }: { desktopOutput?: b
       const result = await chatWithDirectorStream(projectId, "Write a prompt using the saved shot and selected references", [], {
         onAgentProgress: (value) => { if (epoch.current === id) setProgress(value); },
       }, [], undefined, undefined, undefined, { shot_id: shot.id, choice: "skip",
-        revision_request: revisionRequest,
+        revision_request: revisionRequest, generate_provider: generateProvider,
         action_id: crypto.randomUUID?.() ?? `write-${Date.now()}-${Math.random().toString(36).slice(2)}` });
       if (epoch.current === id) {
         setShots(result.shots); setNotice(result.reply);
@@ -512,8 +505,17 @@ export function ShotWorkspacePage({ desktopOutput = false }: { desktopOutput?: b
         return written;
       }
       throw new Error("The project changed before prompt writing finished.");
-    } catch (cause) { if (epoch.current === id) setError(String(cause)); throw cause; }
-    finally { if (epoch.current === id) setWriting(false); }
+    } catch (cause) {
+      if (epoch.current === id) {
+        setError(String(cause));
+        // A submission error can follow a successful prompt save.
+        if (generateProvider) {
+          const latest = await getProject(projectId).catch(() => null);
+          if (latest && epoch.current === id) setShots(latest.shots);
+        }
+      }
+      throw cause;
+    } finally { if (epoch.current === id) setWriting(false); }
   }
   const current = shots.find((shot) => shot.id === selected) ?? shots[0];
   const started = progress?.started_at ? Date.parse(progress.started_at) : writeStarted;
